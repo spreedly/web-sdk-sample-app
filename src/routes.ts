@@ -26,7 +26,7 @@ import {
   pazeSessionStepRateLimit,
   reviewPazeSession,
 } from './controllers/paze-sessions';
-import { createCashAppPayPurchase, getCashAppPayConfig } from './controllers/cash-app-pay';
+import { createCashAppPayPurchase } from './controllers/cash-app-pay';
 import {
   applePayValidateRateLimit,
   createApplePayPurchase,
@@ -1428,22 +1428,6 @@ router.get('/paze/web-config', getPazeWebConfig);
  *         description: Invalid token, amount (missing, not whole cents, or over 1500) or currency
  */
 router.post('/apple-pay/purchase', createApplePayPurchase);
-
-/**
- * @swagger
- * /api/v1/cash-app-pay/config:
- *   get:
- *     description: Public Cash App Client ID and Merchant ID for SpreedlyCashAppPay. Browser-safe — a real merchant would inline them; this exists because the demo keeps them in .env.
- *     tags: [Cash App Pay]
- *     produces:
- *       - application/json
- *     responses:
- *       200:
- *         description: "{ clientId, merchantId }"
- *       503:
- *         description: CASH_APP_CLIENT_ID_NEW or CASH_APP_MERCHANT_ID_NEW not set ({"error":"not_configured"})
- */
-router.get('/cash-app-pay/config', getCashAppPayConfig);
 
 /**
  * @swagger
