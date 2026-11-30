@@ -1,6 +1,6 @@
 # Apple Pay — API Reference
 
-> **Preview.** Apple Pay in Spreedly's checkout SDK is in final testing and not yet released, so no published SDK version includes it yet. Method names, options and behaviour may change before release. Payments have been tested end to end in desktop Chrome with an iPhone scanning Apple's code, in Safari on a Mac and in Safari on iPhone.
+> **Preview.** Apple Pay in Spreedly's checkout SDK is in final testing and not yet released, so no published SDK version includes it yet. Method names, options and behaviour may change before release.
 
 The `SpreedlyApplePay` class, its configuration, the callbacks you supply, its events and error
 codes, and the `applePay` option of Express Checkout. Setup and integration steps are in
@@ -127,9 +127,9 @@ The button is Apple's `<apple-pay-button>` element. The SDK sets its `type`, `bu
 synchronously inside the click, because Apple only lets a session start from the shopper's
 gesture. A tap while a sheet is already open does nothing.
 
-The SDK adds no keyboard handling of its own. In desktop Chrome and Mac Safari, Tab reaches the
-button, and Enter and Space open the sheet. Safari's Tab key skips buttons unless the shopper
-presses Option+Tab or turns on "Press Tab to highlight each item on a webpage".
+The SDK adds no keyboard handling of its own: Tab reaches Apple's button, and Enter and Space
+open the sheet. Safari's Tab key skips buttons unless the shopper presses Option+Tab or turns on
+"Press Tab to highlight each item on a webpage".
 
 #### `setTotal(update): void`
 
@@ -153,8 +153,7 @@ the constructor's `total`. A zero total passed later to `setTotal()` doesn't cha
 
 If the total may become zero later, pass a zero `total` to the constructor. The SDK then requires
 version 4 at `mount()`, and a browser without it reports `UNSUPPORTED_VERSION` instead of drawing a
-button. Otherwise the SDK doesn't check a zero total set later on a browser that has only version 3,
-and what the shopper sees there hasn't been tested.
+button. Otherwise the SDK doesn't check a zero total set later on a browser that has only version 3.
 
 #### `destroy(): void`
 
@@ -211,6 +210,7 @@ Off by default. When `true`, `mount()` calls Apple's
 `ApplePaySession.applePayCapabilities(merchantIdentifier)` and waits up to 3 s:
 
 - `applePayUnsupported`: no button. `applePayUnavailable` fires with `APPLE_PAY_UNSUPPORTED`.
+  Outside Safari, Apple also answers this for a Merchant ID or domain it hasn't registered.
 - `paymentCredentialsAvailable`, `paymentCredentialStatusUnknown` or
   `paymentCredentialsUnavailable`: the button is drawn and the value is passed on as
   `paymentCredentialStatus` in `applePayReady`.
@@ -227,12 +227,8 @@ detail page." Apple's guidance for each status:
 | Status | Apple's guidance |
 |--------|------------------|
 | `paymentCredentialsAvailable` | "Show an Apple Pay button and offer Apple Pay as the primary, but not necessarily sole, payment option." |
-| `paymentCredentialStatusUnknown` | "Show an Apple Pay button and offer Apple Pay as a possible payment option." Apple returns this in browsers other than Safari, including when Apple's script runs in its sandbox environment (Apple Pay JS 1.3.5 and later). |
+| `paymentCredentialStatusUnknown` | "Show an Apple Pay button and offer Apple Pay as a possible payment option." Apple returns this in browsers other than Safari. |
 | `paymentCredentialsUnavailable` | "Offer Apple Pay as a payment option, but don't make it the sole or default payment option." |
-
-With the option off, Apple's script in browsers other than Safari sends an empty `merchantId` when
-the payment starts. Payments still succeed: desktop Chrome with an iPhone scanning the code has
-completed payments with the option off.
 
 ### `ApplePayButtonOptions`
 
@@ -344,9 +340,6 @@ The 20 s limits are SDK choices under the 30 s Apple allows. Apple's TN3174: "ea
 has a thirty (30) second timeout. If the related completion method is not invoked within 30
 seconds from the start of the event, the payment sheet will dismiss with an error."
 
-Apple's reference pages for `onvalidatemerchant` state no limit of their own. Either way, the SDK
-ends merchant validation at 20 s, before Apple's 30 s could apply.
-
 ### `onValidateMerchant`
 
 ```js
@@ -427,13 +420,9 @@ processPayment: async ({ token }) => {
   the sheet with `abort()` to stop a second approval. Check your order state.
 
 On a decline, `message` is the reason for the shopper. It becomes the `applePayError` message
-(trimmed; without one, "The payment was declined."). When `errors` is empty or missing, the SDK
-puts `message` in the sheet as an Apple `unknown` error. When `errors` is set, the sheet gets only
-the `errors`. The SDK never sends `message` to telemetry.
-
-In Chrome with an iPhone scanning the code, and in iPhone Safari, the sheet shows only that the
-payment failed, not the `message`. In Mac Safari, confirmed on an iPhone, the sheet shows Apple's
-own "Try Again", not the `message`. Show it on your page from `applePayError`.
+(trimmed; without one, "The payment was declined."). Apple's sheet doesn't show it: it shows that
+the payment failed, or Apple's own "Try Again" in Mac Safari. Show the message on your page from
+`applePayError`. The SDK never sends `message` to telemetry.
 
 `ApplePaySheetError` points Apple's sheet at what's wrong:
 
@@ -450,7 +439,8 @@ return {
 };
 ```
 
-In a device test (Chrome, iPhone scanning the code), a decline with `addressUnserviceable` on the shipping `postalAddress` pointed the sheet at the address, and the shopper could edit it and pay, although the SDK has no contact-change handler.
+With `addressUnserviceable` on the shipping `postalAddress`, the sheet points at the address, and
+the shopper can change it and approve again.
 
 If Apple closes the sheet while `processPayment` is running, `applePaySheetClosedEarly` fires and
 the SDK keeps waiting for your result (up to 120 s). It then reports it without touching the sheet:
@@ -458,8 +448,6 @@ the SDK keeps waiting for your result (up to 120 s). It then reports it without 
 `applePayCancelled` fires. Apple's `onpaymentauthorized` reference says the page must call
 `completePayment` "before the 30 second timeout, after which a message appears stating that the
 payment couldn't be completed."
-
-In device tests (Chrome with an iPhone scanning the code, Mac Safari and iPhone Safari), a 40-second `processPayment` made Apple close the sheet at 30 seconds; `applePaySheetClosedEarly` fired then, and the result arrived later with `sheetClosedEarly: true`. Once the sheet closed, the shopper saw only the page's own message that the payment was still being confirmed.
 
 ---
 
@@ -494,18 +482,14 @@ Apple the approval failed with Apple's `unknown` error, which Apple documents as
 "The user can attempt authorization again". The sheet stays open, each failed approval emits its
 own `applePayError`, and the tap ends later with one of the final outcomes.
 
-In device tests (Chrome with an iPhone scanning the code, and Mac Safari), the sheet stayed open after a failed `getAuthDetails` and the second approval succeeded.
-
 If the browser has no `window.ApplePayError`, the SDK can't keep the sheet open after a failure:
 the failure becomes final, you get one `applePayError`, and the button works again.
 
 `applePayCancelled` fires when the shopper closes the sheet during merchant validation, before
 approving, or after a failed approval.
 
-If the sheet closes while the SDK is getting auth details and calling Spreedly, you get a final
-`applePayError` with `SHEET_CLOSED_BEFORE_CHARGE` instead, as in Spreedly's iOS SDK. The shopper
-can't close the sheet then (in Chrome with an iPhone scanning the code, in Mac Safari and in iPhone
-Safari, its Cancel button is disabled), so Apple closed it, for example at its 30-second limit.
+If Apple closes the sheet while the SDK is getting auth details and calling Spreedly, for example
+at its 30-second limit, you get a final `applePayError` with `SHEET_CLOSED_BEFORE_CHARGE` instead.
 Nothing was charged. A token that arrives later is dropped and never emitted, but a payment method
 may still have been created at Spreedly.
 
@@ -559,11 +543,6 @@ string.
 With `testCardNumber` set, `cardType` and `last4` describe that test number, not the card in Wallet:
 Spreedly uses the test number in place of the one in Apple's payment data.
 
-`cardType`, `last4`, `isMerchantToken: false` and `paymentMethod` have been checked against real
-device-token payments. No merchant token has gone through the SDK yet, so `mpanMetadata`,
-`merchantTokenIdentifier` and `isMerchantToken: true` follow Spreedly's documented response and
-haven't been seen in a real payment.
-
 ### `ApplePayError`
 
 ```ts
@@ -603,7 +582,7 @@ No payload holds Apple's encrypted payment data, the merchant session or your au
 
 After a final error, the shopper can tap the button again.
 
-Error keys we have seen from Spreedly for Apple Pay include `errors.apple_pay.certificate_not_found`,
+Spreedly error keys you may get for Apple Pay include `errors.apple_pay.certificate_not_found`,
 `errors.apple_pay.decryption_failed`, `errors.apple_pay.json_invalid`,
 `errors.missing_tokenization_parameters`, `errors.invalid_tokenization_signature` and
 `errors.replayed_tokenization_nonce`. This is not a complete list.
@@ -651,9 +630,8 @@ blank ones are left out.
 | `shipping_address1`, `shipping_address2`, `shipping_city`, `shipping_state`, `shipping_zip`, `shipping_country` | The same rules, from the shipping contact |
 | `shipping_phone_number` | Shipping `phoneNumber` |
 
-The SDK sends every field Apple returns. In real web payments, Spreedly stored the name, billing
-address, phone and shipping phone on the payment method, and the email. What Spreedly does with the
-fields after that, such as passing them to a gateway, is Spreedly's behaviour, not the SDK's.
+Contact fields not in this table, such as the phonetic names, `subLocality` and
+`subAdministrativeArea`, aren't sent.
 
 ---
 

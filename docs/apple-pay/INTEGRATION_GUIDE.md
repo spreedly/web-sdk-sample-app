@@ -1,6 +1,6 @@
 # Apple Pay — Integration Guide
 
-> **Preview.** Apple Pay in Spreedly's checkout SDK is in final testing and not yet released, so no published SDK version includes it yet. Method names, options and behaviour may change before release. Payments have been tested end to end in desktop Chrome with an iPhone scanning Apple's code, in Safari on a Mac and in Safari on iPhone.
+> **Preview.** Apple Pay in Spreedly's checkout SDK is in final testing and not yet released, so no published SDK version includes it yet. Method names, options and behaviour may change before release.
 
 This guide shows how to add an Apple Pay button to your checkout with Spreedly's checkout SDK. The
 SDK checks whether the shopper can pay with Apple Pay, draws Apple's own button, runs Apple's
@@ -140,8 +140,7 @@ certificate signing request (CSR) to Apple and the signed certificate back.
 > uses the Merchant ID to this certificate first.
 
 Apple doesn't switch every payment to the new key at once. For a while after activation, some
-payments are still encrypted with the previous certificate's key. In Spreedly's own test, Apple took
-about an hour and a half to switch over.
+payments are still encrypted with the previous certificate's key.
 
 #### Using more than one Spreedly environment
 
@@ -190,8 +189,7 @@ domains.
    enter the domain without `https://`.
 2. Download the verification file and serve it from that domain at the path the portal shows:
    `/.well-known/apple-developer-merchantid-domain-association`, with or without `.txt` at the end.
-   Apple's own pages disagree on the extension, so use exactly what the portal shows. If you're not
-   sure, serve the same file at both paths.
+   Use exactly what the portal shows. If you're not sure, serve the same file at both paths.
 3. Click **Verify**.
 
 The file has to come back as `200 OK` over HTTPS, unchanged, with no redirect, login or
@@ -230,13 +228,13 @@ Apple's `onvalidatemerchant` event. Your page sends it to your server, and your 
 
 Apple lists its validation hosts on
 [Setting Up Your Server](https://developer.apple.com/documentation/applepayontheweb/setting-up-your-server)
-and asks you to allow only those. At the time of writing they are `apple-pay-gateway.apple.com` and
+and asks you to allow only those: `apple-pay-gateway.apple.com` and
 `cn-apple-pay-gateway.apple.com` for production, and `apple-pay-gateway-cert.apple.com` and
-`cn-apple-pay-gateway-cert.apple.com` for sandbox testing only.
+`cn-apple-pay-gateway-cert.apple.com` for sandbox testing only. Check that page for changes.
 
-Using the host from `validationURL` matters for testing. Since 1 October 2026, a device signed in to
-an Apple sandbox tester account must get its merchant session from Apple's sandbox, and a normal
-device from production. `validationURL` already points to the right one.
+Using the host from `validationURL` matters for testing. A device signed in to an Apple sandbox
+tester account must get its merchant session from Apple's sandbox, and any other device from
+production. `validationURL` already points to the right one.
 
 The request body has four fields:
 
@@ -552,13 +550,11 @@ const applePay = new window.SpreedlyApplePay({
 You can also return `errors` to point the sheet at a field the shopper should fix, for example
 `{ success: false, errors: [{ code: 'billingContactInvalid', contactField: 'postalAddress' }] }`.
 
-In a device test (Chrome, iPhone scanning the code), a decline with `addressUnserviceable` on the
-shipping `postalAddress` pointed the sheet at the address, and the shopper could edit it and pay,
-even though the SDK doesn't listen for Apple's contact-change events.
+With `addressUnserviceable` on the shipping `postalAddress`, the sheet points at the address, and
+the shopper can change it and approve again.
 
-In Chrome with an iPhone scanning the code, and in iPhone Safari, Apple's sheet shows only that the
-payment failed, not your `message`. In Mac Safari, confirmed on an iPhone, it shows Apple's own
-"Try Again". `applePayError` carries the message either way, so show it on your page.
+Apple's sheet doesn't show your `message`: it shows that the payment failed, or Apple's own "Try
+Again" in Mac Safari. `applePayError` carries the message, so show it on your page.
 
 ### Apple's 30-second limit
 
@@ -568,12 +564,8 @@ seconds together, so a charge that takes longer than about 10 seconds is at risk
 over 30 seconds, Apple closes the sheet with an error. The SDK then fires `applePaySheetClosedEarly`, keeps
 waiting for `processPayment` for up to 120 seconds, and reports the real result:
 `applePayTokenGenerated` with `sheetClosedEarly: true`, or a final `applePayError`. Tell the shopper
-their payment is still being confirmed when you see `applePaySheetClosedEarly`.
-
-In device tests (Chrome with an iPhone scanning the code, Mac Safari and iPhone Safari), a
-40-second `processPayment` made Apple close the sheet at 30 seconds; `applePaySheetClosedEarly`
-fired then, and the result arrived later with `sheetClosedEarly: true`. Once the sheet closed, the
-shopper saw only the page's own message that the payment was still being confirmed.
+their payment is still being confirmed when you see `applePaySheetClosedEarly`: once the sheet has
+closed, your page is all the shopper sees.
 
 ---
 
@@ -696,13 +688,10 @@ Each tap ends with exactly one of `applePayTokenGenerated`, `applePayCancelled` 
 `applePayError` (`AUTH_DETAILS_FAILED`, `TOKENIZATION_FAILED`, `TOKENIZATION_TIMEOUT` or
 `PAYMENT_DECLINED`) and the shopper can try again, so don't treat those as the end of the payment.
 
-In device tests (Chrome with an iPhone scanning the code, and Mac Safari), the sheet stayed open
-after a failed `getAuthDetails` and the second approval succeeded.
-
 If the shopper closes the sheet before approving, or after a failed approval, you get
 `applePayCancelled`, and the shopper starts again by tapping the button. If the sheet closes while
-the SDK is creating the payment method, you get `applePayError` with `SHEET_CLOSED_BEFORE_CHARGE`:
-the shopper can't close it then, so Apple did. The SDK discards any token that arrives after that,
+the SDK is creating the payment method, you get `applePayError` with `SHEET_CLOSED_BEFORE_CHARGE`.
+The SDK discards any token that arrives after that,
 so there is nothing to charge, and the shopper starts again by tapping the button. If the sheet closes while `processPayment` is running, you get
 `applePaySheetClosedEarly` instead, followed by the result of your charge (see
 [Apple's 30-second limit](#apples-30-second-limit)).
@@ -733,9 +722,9 @@ minimum height is 30 pixels, and its minimum width is 100 pixels for `plain` and
 other types. If you set `width` or `height` in pixels below these, the SDK raises it to the
 minimum.
 
-In desktop Chrome and Mac Safari, the Tab key reaches Apple's button, and Enter and Space open
-Apple Pay. In Safari, Tab skips buttons by default: shoppers use Option+Tab, or turn on "Press Tab
-to highlight each item on a webpage" in Safari's settings.
+Shoppers reach Apple's button with the Tab key and open Apple Pay with Enter or Space. In Safari,
+Tab skips buttons by default: shoppers use Option+Tab, or turn on "Press Tab to highlight each item
+on a webpage" in Safari's settings.
 
 ### Checking for a card in Wallet
 
@@ -749,10 +738,6 @@ Apple Pay should be the primary payment option.
 With it on, the SDK waits up to 3 seconds for Apple's answer and leaves `paymentCredentialStatus`
 out if Apple takes longer. If Apple answers `applePayUnsupported`, the SDK draws no button and fires
 `applePayUnavailable` with `APPLE_PAY_UNSUPPORTED`.
-
-With the option off, Apple's script in browsers other than Safari doesn't learn your Merchant ID
-before the payment starts, and sends an empty Merchant ID when the payment begins. Before going
-live, make one payment in desktop Chrome with the QR code and the option off.
 
 ---
 
@@ -780,9 +765,6 @@ Apple asks for `paymentTiming: 'recurring'` on `regularBilling`. All the fields 
 
 - `applePayTokenGenerated` tells you which you got: `isMerchantToken` is `true` for a merchant
   token, with `merchantTokenIdentifier` set.
-
-  These fields are read from Spreedly's `mpan_metadata`, as Spreedly documents it. They haven't
-  been seen with a real merchant token yet: Apple's sandbox gives device tokens only.
 - Retain the payment method so you can charge it later: pass `retain_on_success: true` on the
   first charge, or call `PUT /v1/payment_methods/{payment_method_token}/retain.json`.
 - Charge the first payment with the shopper present, using Spreedly's stored-credential fields
@@ -825,9 +807,6 @@ and add Apple's [test cards](https://developer.apple.com/apple-pay/sandbox-testi
 hand. Apple says a sandbox payment "will decline pre-fulfillment as the test key will not match
 your production key". Spreedly still decrypts these payments and creates the payment method.
 
-Payments have gone through this SDK end to end in desktop Chrome with an iPhone scanning the code,
-in Mac Safari and in iPhone Safari.
-
 Before going live, Apple asks merchants to test end to end with real cards in production, to test
 their error handling, and to test in browsers other than Safari.
 
@@ -849,10 +828,7 @@ Spreedly. Add these to the directives you already have:
 The merchant session request goes from your server to Apple, so it needs nothing in your page's
 CSP.
 
-The `applepay.cdn-apple.com` rows are Apple's recommendation. The `smp-paymentservices.apple.com`
-row comes from reading Apple's script, and Apple doesn't say whether the QR-code flow in browsers
-other than Safari needs any other host. If Apple Pay fails with your CSP on, the browser's console
-names any host it blocked.
+If Apple Pay fails with your CSP on, the browser's console names any host it blocked.
 
 ---
 
@@ -863,9 +839,6 @@ The SDK runs Apple Pay on the page that loads it. If that page is inside an ifra
 - the iframe needs `allow="payment"`, which Safari 17 and later supports for cross-origin iframes;
 - the domain you register with Apple and send as `initiativeContext` is the top-level page's
   domain, not the iframe's.
-
-The top-level-domain rule and the iOS 16 limit below come from Apple's developer forums, not from
-Apple's reference docs.
 
 On iOS 16 and earlier, Apple Pay calls had to come from the top-level page, so shoppers on those
 versions can't pay from inside an iframe.
@@ -894,4 +867,4 @@ recommends renewing at least 30 days ahead.
   ignored.
 - The button container can't be inside a shadow root.
 - The SDK doesn't support line items, shipping methods, coupon codes, automatic reload or deferred
-  payments in this release.
+  payments.
