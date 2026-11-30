@@ -1257,7 +1257,7 @@ router.post('/apple-pay/validate', applePayValidateRateLimit, validateApplePayMe
  *       - application/json
  *     responses:
  *       200:
- *         description: '{"merchantIdentifier": string | null, "configured": boolean}'
+ *         description: '{"merchantIdentifier": string | null, "environment": "sandbox" | "production", "configured": boolean}'
  */
 router.get('/apple-pay/config', getApplePayConfig);
 

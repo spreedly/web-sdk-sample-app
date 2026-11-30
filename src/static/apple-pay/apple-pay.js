@@ -7,10 +7,8 @@
  * a wallet row above the card form, embedded in the page or in Express Checkout's pop-up (dialog
  * mode, chosen in the config panel).
  *
- * The SDK loads from the CDN's rc channel, like the other pages
- * (`SpreedlyUtils.getSDKScriptUrl()`). ?sdk-source=local loads it from the SDK dev servers on the
- * computer showing the page (`npm run dev` in checkout-web-sdk) instead. Use Chrome for that: it
- * lets an HTTPS page load http://localhost. A page opened on localhost always uses the dev servers.
+ * The SDK loads like on the other pages (`SpreedlyUtils.getSDKScriptUrl()`): from the CDN on the
+ * deployed site, from the SDK dev servers when the page is opened on localhost.
  *
  * Every API call goes to this server (same origin): merchant validation needs the Merchant
  * Identity Certificate, which only the server holds.
@@ -36,18 +34,8 @@ const PREFILL_FIELDS = {
   countryCode: 'prefill-country-code',
 };
 
-// The SDK dev servers (checkout-web-sdk `npm run dev`). Fixed URLs only: the page address picks
-// one of these, never supplies a script URL.
-const LOCAL_SDK_URLS = {
-  'hosted-fields': 'http://localhost:5000/index.js',
-  'express-checkout': 'http://localhost:5173/express-checkout.js',
-};
-
 const params = new URLSearchParams(window.location.search);
 const sdkType = SpreedlyUtils.getSDKType();
-const pageOnLocalhost = window.location.hostname === 'localhost';
-const sdkFromLocalhost = pageOnLocalhost || params.get('sdk-source') === 'local';
-const debugEnabled = params.get('debug') === '1';
 
 const elements = {};
 let applePay = null; // SpreedlyApplePay (Hosted Fields mode)
@@ -60,9 +48,9 @@ let authAttempts = 0;
 let nextTapTotal = null;
 let openSheetTotal = null;
 let merchantIdentifier = null; // from GET /api/v1/apple-pay/config
+let appleEnvironment = null; // 'sandbox' or 'production', from the same call
 let environmentKey = null; // from GET /api/v1/auth/params; SpreedlyApplePay requires it
 let mounting = Promise.resolve(); // redraws run one after another
-const debugOnce = {}; // debug switches that fire on the first attempt only
 
 // ── Page helpers ──────────────────────────────────────────────────────
 
@@ -81,13 +69,9 @@ function initElements() {
     'result-card',
     'result-title',
     'result-message',
-    'debug-panel',
-    'destroy-button',
     'event-log',
     'sdk-badge',
     'sdk-surface',
-    'sdk-source',
-    'sdk-source-toggle',
   ].forEach(id => {
     elements[id] = document.getElementById(id);
   });
@@ -111,19 +95,6 @@ function showResult(title, message, type) {
   elements['result-message'].textContent = message;
 }
 
-const isDebug = name =>
-  debugEnabled && document.querySelector(`[data-debug="${name}"]`)?.checked === true;
-
-/** True the first time a "once" debug switch is checked, false after that until it's reset. */
-function debugFiresOnce(name) {
-  if (!isDebug(name) || debugOnce[name]) {
-    return false;
-  }
-  debugOnce[name] = true;
-  return true;
-}
-
-const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /** Converts '10.00' to 1000 for Spreedly's purchase API. */
 const toCents = amount => Math.round(Number(amount) * 100);
@@ -230,12 +201,6 @@ async function postJson(path, body) {
 /** onValidateMerchant: this server asks Apple for a merchant session over mutual TLS. */
 async function validateMerchant({ validationURL }) {
   log('onValidateMerchant', { validationURL });
-  if (isDebug('slowValidation')) {
-    await wait(25000);
-  }
-  if (isDebug('failValidation')) {
-    throw new Error('Debug: merchant validation failed');
-  }
   // The server ignores validationURL and calls Apple's fixed host.
   return postJson('/apple-pay/validate', { validationURL });
 }
@@ -244,12 +209,6 @@ async function validateMerchant({ validationURL }) {
 async function getAuthDetails() {
   authAttempts += 1;
   log(`getAuthDetails (attempt ${authAttempts})`);
-  if (isDebug('slowAuth')) {
-    await wait(8000);
-  }
-  if (debugFiresOnce('failFirstAuth')) {
-    throw new Error('Debug: the first getAuthDetails failed');
-  }
   const res = await fetch(`${API}/auth/params`);
   if (!res.ok) {
     throw new Error(`auth/params answered ${res.status}`);
@@ -288,31 +247,6 @@ async function purchase(token) {
 /** processPayment: charge while the sheet is still open, so the sheet shows the real result. */
 async function processPayment(result) {
   log('processPayment', { token: result.token, cardType: result.cardType });
-  if (debugFiresOnce('failProcessPayment')) {
-    // Like the store's server being down: nothing was charged, but the SDK can't know that (M40).
-    log('processPayment throws (debug), before charging');
-    throw new Error('Debug: processPayment failed before charging');
-  }
-  if (isDebug('slowPurchase')) {
-    // Longer than Apple's 30 s limit, so Apple closes the sheet first (M26).
-    await wait(40000);
-  }
-  if (debugFiresOnce('declinePurchase')) {
-    // The message becomes the applePayError message, and the sheet shows it when it can.
-    return { success: false, message: 'Declined by the bank (demo). Try another card.' };
-  }
-  if (debugFiresOnce('addressUnserviceable')) {
-    return {
-      success: false,
-      errors: [
-        {
-          code: 'addressUnserviceable',
-          contactField: 'postalAddress',
-          message: 'We can’t ship to this address',
-        },
-      ],
-    };
-  }
   const data = await purchase(result.token);
   log('purchase (inside the sheet)', { success: data.success, state: data.transaction?.state });
   if (data.success === true) {
@@ -571,7 +505,6 @@ function teardown() {
   elements['open-checkout'].classList.add('hidden');
   elements[EC_CONTAINER_ID].classList.add('hidden');
   document.getElementById(BUTTON_CONTAINER_ID).innerHTML = '';
-  Object.keys(debugOnce).forEach(key => delete debugOnce[key]);
 }
 
 async function mountHostedFieldsMode() {
@@ -688,6 +621,7 @@ async function loadServerConfig() {
   const res = await fetch(`${API}/apple-pay/config`);
   const data = await res.json();
   merchantIdentifier = data.merchantIdentifier;
+  appleEnvironment = data.environment;
   log('server Apple Pay config', data);
   // The environment key only (not a secret). Express Checkout supplies its own.
   const auth = await fetch(`${API}/auth/params`).then(r => r.json()).catch(() => ({}));
@@ -707,8 +641,9 @@ async function mount() {
     setStatus('No Apple Merchant ID: set APPLE_PAY_MERCHANT_ID on this server.', 'error');
     return;
   }
-  if (window.ApplePayWebOptions?.set) {
-    window.ApplePayWebOptions.set({ environment: 'sandbox' }); // sandbox banner in non-Safari browsers
+  // Apple's sandbox banner in non-Safari browsers, only when this server uses Apple's sandbox.
+  if (appleEnvironment === 'sandbox' && window.ApplePayWebOptions?.set) {
+    window.ApplePayWebOptions.set({ environment: 'sandbox' });
   }
   setStatus('Checking whether Apple Pay can be offered…', 'info');
   if (sdkType === 'express-checkout') {
@@ -769,49 +704,16 @@ function updateTotal() {
 
 // ── SDK loading ───────────────────────────────────────────────────────
 
-function sdkScriptUrl() {
-  if (sdkFromLocalhost) {
-    return LOCAL_SDK_URLS[sdkType === 'express-checkout' ? 'express-checkout' : 'hosted-fields'];
-  }
-  return SpreedlyUtils.getSDKScriptUrl();
-}
-
 function loadSDK() {
-  const url = sdkScriptUrl();
-  log('loading SDK', { sdk: sdkType, source: sdkFromLocalhost ? 'localhost' : 'CDN', url });
+  const url = SpreedlyUtils.getSDKScriptUrl();
+  log('loading SDK', { sdk: sdkType, url });
   return new Promise((resolve, reject) => {
     const script = document.createElement('script');
     script.src = url;
     script.onload = resolve;
-    script.onerror = () =>
-      reject(
-        new Error(
-          sdkFromLocalhost
-            ? `Could not load ${url}. Run \`npm run dev\` in checkout-web-sdk on this computer, and use Chrome.`
-            : `Could not load ${url}.`
-        )
-      );
+    script.onerror = () => reject(new Error(`Could not load ${url}.`));
     document.body.appendChild(script);
   });
-}
-
-/** Shows where the SDK comes from, with a link that reloads the page with the other source. */
-function showSdkSource() {
-  elements['sdk-source'].textContent = sdkFromLocalhost
-    ? 'this computer (localhost dev servers)'
-    : 'the CDN (rc channel)';
-  const other = new URLSearchParams(window.location.search);
-  if (sdkFromLocalhost) {
-    other.delete('sdk-source');
-  } else {
-    other.set('sdk-source', 'local');
-  }
-  const toggle = elements['sdk-source-toggle'];
-  toggle.href = `?${other}`;
-  toggle.textContent = sdkFromLocalhost ? 'Load from the CDN' : 'Load from localhost';
-  // A page opened on localhost can't load the CDN build: getSDKScriptUrl() returns the dev
-  // servers there.
-  toggle.hidden = pageOnLocalhost;
 }
 
 /** The cart total from the Apple Pay start page (?amount=), when it's a valid amount. */
@@ -825,12 +727,7 @@ function applyAmountFromStartPage() {
 document.addEventListener('DOMContentLoaded', async () => {
   initElements();
   applyAmountFromStartPage();
-  const backParams = new URLSearchParams({ sdk: sdkType });
-  if (sdkFromLocalhost && !pageOnLocalhost) {
-    backParams.set('sdk-source', 'local');
-  }
-  document.getElementById('back-link').href = `../apple-pay/index.html?${backParams}`;
-  showSdkSource();
+  document.getElementById('back-link').href = `./index.html?${new URLSearchParams({ sdk: sdkType })}`;
   const surface = sdkType === 'express-checkout' ? 'Express Checkout' : 'Hosted Fields';
   elements['sdk-badge'].textContent = `Apple Pay · ${surface}`;
   elements['sdk-surface'].textContent =
@@ -839,9 +736,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     sdkType === 'express-checkout' ? 'setApplePayTotal()' : 'setTotal()';
   elements['divider-group'].hidden = sdkType !== 'express-checkout';
   elements['placement-group'].hidden = sdkType !== 'express-checkout';
-  if (debugEnabled) {
-    elements['debug-panel'].classList.remove('hidden');
-  }
   syncPaymentRequest();
 
   elements['update-total'].addEventListener('click', updateTotal);
@@ -850,10 +744,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Typing a country list selects 'List', so the list is sent. The box's change event then redraws.
   field('card-countries-custom').addEventListener('input', () => {
     elements['sdk-config'].querySelector('[name="card-countries"][value="custom"]').checked = true;
-  });
-  elements['destroy-button'].addEventListener('click', () => {
-    log('destroy() (debug)');
-    teardown();
   });
 
   try {

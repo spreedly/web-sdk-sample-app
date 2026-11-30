@@ -1,6 +1,6 @@
 /**
- * Apple Pay start page: pick some products, then Proceed opens the Apple Pay page
- * (../apple-pay-local-sdk/, where the SDK draws the button and runs the sheet) with the cart total.
+ * Apple Pay product page: pick some products, then Proceed opens the checkout page
+ * (checkout.html, where the SDK draws the button and runs the sheet) with the cart total.
  *
  * The ?sdk= bundle chosen on the landing page is passed on unchanged.
  */
@@ -12,7 +12,7 @@ const PRODUCTS = [
   { id: 'prod_3', name: 'Laptop Stand', description: 'Ergonomic aluminum stand', price: 79.99, emoji: '💻' },
 ];
 
-const APPLE_PAY_PAGE = '../apple-pay-local-sdk/index.html';
+const APPLE_PAY_PAGE = './checkout.html';
 
 const sdkType = SpreedlyUtils.getSDKType();
 const cart = {}; // { productId: quantity }
@@ -109,10 +109,6 @@ function proceed() {
     return;
   }
   const params = new URLSearchParams({ sdk: sdkType, amount: cartTotalAmount() });
-  // Keeps the SDK source the payment page was using (?sdk-source=local), when it's that.
-  if (new URLSearchParams(window.location.search).get('sdk-source') === 'local') {
-    params.set('sdk-source', 'local');
-  }
   window.location.href = `${APPLE_PAY_PAGE}?${params}`;
 }
 

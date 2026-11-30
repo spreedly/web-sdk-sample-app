@@ -144,6 +144,7 @@ export const validateApplePayMerchant = async (
 export const getApplePayConfig = (_req: Request, res: Response): void => {
   res.set('Cache-Control', 'no-store').json({
     merchantIdentifier: config.applePayMerchantId || null,
+    environment: config.applePayEnvironment,
     configured: isConfigured(),
   });
 };

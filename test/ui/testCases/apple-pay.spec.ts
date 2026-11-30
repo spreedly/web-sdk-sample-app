@@ -2,7 +2,7 @@ import { test, expect } from "../util/fixtures";
 import { MONOREPO_URLS } from "../util/urls";
 import { showFlowCard } from "../pages/landingPage";
 
-// Server checks for Apple Pay and a smoke test of the local-SDK demo page. They run against any
+// Server checks for Apple Pay and a smoke test of the Apple Pay demo pages. They run against any
 // deployment, with or without the APPLE_PAY_* settings. Apple's sheet can't be automated, so
 // payments are tested by hand on a device.
 
@@ -57,18 +57,18 @@ test.describe("Apple Pay demo", () => {
     expect(statuses).toContain(429);
   });
 
-  test("the end-to-end demo page loads without script errors", async ({ page }) => {
+  test("the checkout page loads without script errors", async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
 
-    await page.goto(MONOREPO_URLS.APPLE_PAY_LOCAL_SDK);
+    await page.goto(MONOREPO_URLS.APPLE_PAY_CHECKOUT);
 
-    await expect(page.getByRole("heading", { name: "Apple Pay end to end" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Apple Pay checkout" })).toBeVisible();
     await expect(page.locator("#event-log")).toContainText("server Apple Pay config");
     expect(errors).toEqual([]);
   });
 
-  test("the landing page's Apple Pay card opens the Apple Pay start page with the chosen bundle", async ({ page }) => {
+  test("the landing page's Apple Pay card opens the Apple Pay product page with the chosen bundle", async ({ page }) => {
     await page.goto(MONOREPO_URLS.BASE);
     await page.locator("label.sdk-option", { has: page.locator('input[value="express-checkout"]') }).click();
     await (await showFlowCard(page, '[data-flow="apple-pay"]')).click();
@@ -77,7 +77,7 @@ test.describe("Apple Pay demo", () => {
     await expect(page.getByRole("heading", { name: "Apple Pay", exact: true })).toBeVisible();
   });
 
-  test("the start page needs a product, then opens the Apple Pay page with the cart total", async ({ page }) => {
+  test("the product page needs a product, then opens the checkout page with the cart total", async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.goto(`${MONOREPO_URLS.APPLE_PAY}?sdk=hosted-fields`);
@@ -95,13 +95,13 @@ test.describe("Apple Pay demo", () => {
     await expect(proceed).toBeEnabled();
 
     await proceed.click();
-    await expect(page).toHaveURL(/\/apple-pay-local-sdk\/index\.html\?sdk=hosted-fields&amount=379\.97$/);
+    await expect(page).toHaveURL(/\/apple-pay\/checkout\.html\?sdk=hosted-fields&amount=379\.97$/);
     await expect(page.locator("#amount")).toHaveValue("379.97");
-    await expect(page.locator("#back-link")).toHaveAttribute("href", "../apple-pay/index.html?sdk=hosted-fields");
+    await expect(page.locator("#back-link")).toHaveAttribute("href", "./index.html?sdk=hosted-fields");
     expect(errors).toEqual([]);
   });
 
-  test("the start page works with the keyboard alone", async ({ page }) => {
+  test("the product page works with the keyboard alone", async ({ page }) => {
     await page.goto(`${MONOREPO_URLS.APPLE_PAY}?sdk=hosted-fields`);
     const focusedIs = (selector: string) =>
       page.evaluate(sel => document.activeElement?.matches(sel) ?? false, selector);
@@ -117,11 +117,11 @@ test.describe("Apple Pay demo", () => {
     await tabTo("#proceed");
     await expect(page.locator("#proceed")).toBeEnabled();
     await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(/\/apple-pay-local-sdk\/index\.html\?sdk=hosted-fields&amount=\d+\.\d{2}$/);
+    await expect(page).toHaveURL(/\/apple-pay\/checkout\.html\?sdk=hosted-fields&amount=\d+\.\d{2}$/);
   });
 
-  test("the Apple Pay page ignores an amount that isn't in Apple's format", async ({ page }) => {
-    await page.goto(`${MONOREPO_URLS.APPLE_PAY_LOCAL_SDK}?amount=12.5`);
+  test("the checkout page ignores an amount that isn't in Apple's format", async ({ page }) => {
+    await page.goto(`${MONOREPO_URLS.APPLE_PAY_CHECKOUT}?amount=12.5`);
     await expect(page.locator("#amount")).toHaveValue("10.00");
   });
 });
