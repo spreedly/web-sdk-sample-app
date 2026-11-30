@@ -758,6 +758,9 @@ Apple asks for `paymentTiming: 'recurring'` on `regularBilling`. All the fields 
 
 - `applePayTokenGenerated` tells you which you got: `isMerchantToken` is `true` for a merchant
   token, with `merchantTokenIdentifier` set.
+
+  These fields are read from Spreedly's `mpan_metadata`, as Spreedly documents it. They haven't
+  been seen with a real merchant token yet: Apple's sandbox gives device tokens only.
 - Retain the payment method so you can charge it later: pass `retain_on_success: true` on the
   first charge, or call `PUT /v1/payment_methods/{payment_method_token}/retain.json`.
 - Charge the first payment with the shopper present, using Spreedly's stored-credential fields
@@ -823,6 +826,11 @@ Spreedly. Add these to the directives you already have:
 
 The merchant session request goes from your server to Apple, so it needs nothing in your page's
 CSP.
+
+The `applepay.cdn-apple.com` rows are Apple's recommendation. The `smp-paymentservices.apple.com`
+row comes from reading Apple's script, and Apple doesn't say whether the QR-code flow in browsers
+other than Safari needs any other host. If Apple Pay fails with your CSP on, the browser's console
+names any host it blocked.
 
 ---
 

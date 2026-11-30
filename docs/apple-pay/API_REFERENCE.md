@@ -559,6 +559,11 @@ string.
 With `testCardNumber` set, `cardType` and `last4` describe that test number, not the card in Wallet:
 Spreedly uses the test number in place of the one in Apple's payment data.
 
+`cardType`, `last4`, `isMerchantToken: false` and `paymentMethod` have been checked against real
+device-token payments. No merchant token has gone through the SDK yet, so `mpanMetadata`,
+`merchantTokenIdentifier` and `isMerchantToken: true` follow Spreedly's documented response and
+haven't been seen in a real payment.
+
 ### `ApplePayError`
 
 ```ts
