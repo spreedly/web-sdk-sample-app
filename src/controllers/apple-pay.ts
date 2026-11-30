@@ -4,6 +4,7 @@ import { Request, Response } from 'express';
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import config from '../config';
 import { clientIp } from '../clientIp';
+import { core, INVALID_TOKEN, isSpreedlyToken, sendCoreError } from '../coreClient';
 
 // POST /api/v1/apple-pay/validate
 // Requests an Apple Pay merchant session over mutual TLS with the Merchant Identity Certificate.
@@ -161,4 +162,40 @@ export const serveApplePayDomainAssociation = (
     return;
   }
   res.type('text/plain').send(config.applePayDomainAssociation);
+};
+
+// POST /api/v1/apple-pay/purchase
+// Charges an Apple Pay payment method on the configured gateway, like /simple-purchase, but only up
+// to MAX_PURCHASE_CENTS. The demo's prices are small, and the browser can send any amount, so the
+// limit is checked here, not on the page.
+export const MAX_PURCHASE_CENTS = 1500;
+const CURRENCY_PATTERN = /^[A-Z]{3}$/;
+
+export const createApplePayPurchase = async (req: Request, res: Response): Promise<void> => {
+  const { payment_method_token: token, amount, currency_code: currency = 'USD' } = req.body ?? {};
+  if (!isSpreedlyToken(token)) {
+    res.status(400).json(INVALID_TOKEN);
+    return;
+  }
+  if (!Number.isInteger(amount) || amount < 1 || amount > MAX_PURCHASE_CENTS) {
+    res.status(400).json({
+      error: 'invalid_amount',
+      message: `amount must be a whole number of cents from 1 to ${MAX_PURCHASE_CENTS}.`,
+    });
+    return;
+  }
+  if (typeof currency !== 'string' || !CURRENCY_PATTERN.test(currency)) {
+    res.status(400).json({ error: 'invalid_currency' });
+    return;
+  }
+  try {
+    const response = await core.post(
+      `/v1/gateways/${config.spreedlyGatewayToken}/purchase.json`,
+      { transaction: { payment_method_token: token, amount, currency_code: currency } }
+    );
+    const transaction = response.data?.transaction;
+    res.json({ success: transaction?.succeeded || false, transaction });
+  } catch (error) {
+    sendCoreError(error, res);
+  }
 };

@@ -21,6 +21,7 @@ import {
 import { getPazeAccessToken, pazeTokenRateLimit } from './controllers/paze-oauth';
 import {
   applePayValidateRateLimit,
+  createApplePayPurchase,
   getApplePayConfig,
   validateApplePayMerchant,
 } from './controllers/apple-pay';
@@ -1260,5 +1261,38 @@ router.post('/apple-pay/validate', applePayValidateRateLimit, validateApplePayMe
  *         description: '{"merchantIdentifier": string | null, "environment": "sandbox" | "production", "configured": boolean}'
  */
 router.get('/apple-pay/config', getApplePayConfig);
+
+/**
+ * @swagger
+ * /api/v1/apple-pay/purchase:
+ *   post:
+ *     description: Charges an Apple Pay payment method on the configured gateway, like /simple-purchase, but only up to 1500 cents ($15.00 in USD).
+ *     tags: [Apple Pay]
+ *     consumes:
+ *       - application/json
+ *     produces:
+ *       - application/json
+ *     parameters:
+ *       - in: body
+ *         name: body
+ *         schema:
+ *           type: object
+ *           required: [payment_method_token, amount]
+ *           properties:
+ *             payment_method_token:
+ *               type: string
+ *             amount:
+ *               type: integer
+ *               description: In cents, 1 to 1500
+ *             currency_code:
+ *               type: string
+ *               default: USD
+ *     responses:
+ *       200:
+ *         description: '{"success": boolean, "transaction": object}'
+ *       400:
+ *         description: Invalid token, amount (missing, not whole cents, or over 1500) or currency
+ */
+router.post('/apple-pay/purchase', createApplePayPurchase);
 
 export default router;

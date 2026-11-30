@@ -64,6 +64,7 @@ test.describe("Apple Pay demo", () => {
     await page.goto(MONOREPO_URLS.APPLE_PAY_CHECKOUT);
 
     await expect(page.getByRole("heading", { name: "Apple Pay checkout" })).toBeVisible();
+    await expect(page.locator(".test-cards-banner")).toContainText("Demo. Payments here go to Spreedly's Test gateway");
     await expect(page.locator("#event-log")).toContainText("server Apple Pay config");
     expect(errors).toEqual([]);
   });
@@ -86,17 +87,17 @@ test.describe("Apple Pay demo", () => {
     await expect(proceed).toBeDisabled();
     await expect(page.locator("#proceed-hint")).toHaveText("Add at least one product.");
 
-    // Synthetic products: 2 × $149.99 + 1 × $79.99 = $379.97.
+    // Synthetic products: 2 × $1.00 + 1 × $0.50 = $2.50.
     const addOne = (index: number) => page.locator(".product-card").nth(index).locator('[data-delta="1"]').click();
     await addOne(0);
     await addOne(0);
     await addOne(2);
-    await expect(page.locator("#cart-total")).toHaveText("$379.97");
+    await expect(page.locator("#cart-total")).toHaveText("$2.50");
     await expect(proceed).toBeEnabled();
 
     await proceed.click();
-    await expect(page).toHaveURL(/\/apple-pay\/checkout\.html\?sdk=hosted-fields&amount=379\.97$/);
-    await expect(page.locator("#amount")).toHaveValue("379.97");
+    await expect(page).toHaveURL(/\/apple-pay\/checkout\.html\?sdk=hosted-fields&cart=prod_1%3A2%2Cprod_3%3A1$/);
+    await expect(page.locator("#amount")).toHaveValue("2.50");
     await expect(page.locator("#back-link")).toHaveAttribute("href", "./index.html?sdk=hosted-fields");
     expect(errors).toEqual([]);
   });
@@ -117,11 +118,35 @@ test.describe("Apple Pay demo", () => {
     await tabTo("#proceed");
     await expect(page.locator("#proceed")).toBeEnabled();
     await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(/\/apple-pay\/checkout\.html\?sdk=hosted-fields&amount=\d+\.\d{2}$/);
+    await expect(page).toHaveURL(/\/apple-pay\/checkout\.html\?sdk=hosted-fields&cart=prod_1%3A1$/);
   });
 
-  test("the checkout page ignores an amount that isn't in Apple's format", async ({ page }) => {
-    await page.goto(`${MONOREPO_URLS.APPLE_PAY_CHECKOUT}?amount=12.5`);
-    await expect(page.locator("#amount")).toHaveValue("10.00");
+  test("the checkout page prices the cart itself and ignores an amount in the URL", async ({ page }) => {
+    // Unknown products and quantities over 5 are dropped: only 3 × Coffee Cup ($1.50) is kept.
+    await page.goto(`${MONOREPO_URLS.APPLE_PAY_CHECKOUT}?amount=999.00&cart=prod_2:3,prod_9:1,prod_1:99`);
+    await expect(page.locator("#amount")).toHaveValue("4.50");
+  });
+
+  test("the product page stops at 5 of each product", async ({ page }) => {
+    await page.goto(`${MONOREPO_URLS.APPLE_PAY}?sdk=hosted-fields`);
+    const plus = page.locator(".product-card").nth(1).locator('[data-delta="1"]');
+    for (let i = 0; i < 5; i++) {
+      await plus.click();
+    }
+    await expect(plus).toBeDisabled();
+    await expect(page.locator("#cart-total")).toHaveText("$7.50");
+  });
+
+  test("the purchase route refuses more than $15.00, before calling Spreedly", async ({ request }) => {
+    const purchase = (data: Record<string, unknown>) => request.post("/api/v1/apple-pay/purchase", { data });
+    const token = "PaymentMethodToken123";
+
+    for (const amount of [1501, 0, -100, 9.99, "1000"]) {
+      const response = await purchase({ payment_method_token: token, amount });
+      expect(response.status()).toBe(400);
+      expect((await response.json()).error).toBe("invalid_amount");
+    }
+    expect((await purchase({ payment_method_token: "not a token!", amount: 100 })).status()).toBe(400);
+    expect((await purchase({ payment_method_token: token, amount: 100, currency_code: "usd;" })).status()).toBe(400);
   });
 });

@@ -163,6 +163,10 @@ const daysFromNow = days => {
 /** The total for the next tap: the subtotal field, with the panel's total type. */
 function computeTotal() {
   const subtotal = Number(elements.amount.value.trim()) || 0;
+  const { MAX_TOTAL } = window.ApplePayDemoProducts;
+  if (subtotal > MAX_TOTAL) {
+    throw new Error(`the demo charges at most ${SpreedlyUtils.formatCurrency(MAX_TOTAL)}.`);
+  }
   const total = { label: STORE_LABEL, amount: toAmount(Math.max(subtotal, 0)) };
   if (choice('total-type')) {
     total.type = choice('total-type');
@@ -230,7 +234,8 @@ async function getAuthDetails() {
  */
 async function purchase(token) {
   try {
-    return await postJson('/simple-purchase', {
+    // The server refuses more than $15.00 (the Apple Pay purchase route), whatever the page sends.
+    return await postJson('/apple-pay/purchase', {
       payment_method_token: token,
       amount: toCents(chargeAmount()),
       currency_code: currency(),
@@ -716,17 +721,18 @@ function loadSDK() {
   });
 }
 
-/** The cart total from the Apple Pay start page (?amount=), when it's a valid amount. */
-function applyAmountFromStartPage() {
-  const amount = params.get('amount');
-  if (amount && /^\d+(\.\d{2})?$/.test(amount)) {
-    elements.amount.value = amount;
+/** The cart from the product page (?cart=), priced from products.js, never from the URL. */
+function applyCartFromProductPage() {
+  const { fromParam, totalCents } = window.ApplePayDemoProducts;
+  const cart = fromParam(params.get('cart'));
+  if (Object.keys(cart).length) {
+    elements.amount.value = (totalCents(cart) / 100).toFixed(2);
   }
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
   initElements();
-  applyAmountFromStartPage();
+  applyCartFromProductPage();
   document.getElementById('back-link').href = `./index.html?${new URLSearchParams({ sdk: sdkType })}`;
   const surface = sdkType === 'express-checkout' ? 'Express Checkout' : 'Hosted Fields';
   elements['sdk-badge'].textContent = `Apple Pay · ${surface}`;

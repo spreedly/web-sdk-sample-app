@@ -136,7 +136,7 @@
   </style>
 </head>
 
-<body>
+<body data-banner-label="Demo." data-banner-text="Payments here go to Spreedly's Test gateway, so no real money moves, even with a real card in Apple Pay. Don't type a real card number on this page.">
   <div class="page-wrapper">
     <header class="header">
       <div class="container header-inner">
@@ -170,13 +170,13 @@
               <div class="amount-row">
                 <div class="form-group" style="margin-bottom: 0;">
                   <label class="form-label" for="amount"><strong>Subtotal (<span id="currency-label">USD</span>)</strong></label>
-                  <input type="text" id="amount" class="form-input" value="10.00">
+                  <input type="text" id="amount" class="form-input" value="1.00">
                 </div>
                 <button type="button" id="update-total" class="btn btn-secondary">Update total</button>
               </div>
               <p class="cfg-hint" style="margin-top: 0.4rem;">
                 <strong>Update total</strong> calls <code id="set-total-name">setTotal()</code>: the next tap opens with
-                the new amount, without redrawing the button.
+                the new amount, without redrawing the button. The demo charges at most $15.00.
               </p>
 
               <div id="apple-pay-button-container" class="apple-pay-button-wrap"></div>
@@ -564,6 +564,7 @@
   </div>
 
   <script src="../shared/utils.js"></script>
+  <script src="./products.js"></script>
   <script src="./apple-pay.js"></script>
 </body>
 
