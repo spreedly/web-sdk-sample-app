@@ -1,0 +1,198 @@
+import { test, expect } from '../util/fixtures';
+import { landingPage } from '../pages/landingPage';
+import { applePayPage } from '../pages/applePayPage';
+import { helperFunctions } from '../util/utils';
+import { getValidYearString, SELECTORS, TEST_DATA, waitForAuthParams } from '../util/test-constants';
+import { MONOREPO_URLS } from '../util/urls';
+
+// Apple's sheet can't be automated (apple-pay.spec.ts says the same), so these tests cover the button
+// the SDK draws: its label, colour and language. Apple Pay only runs on an https page and isn't on the
+// CDN yet, so they need an https PUBLIC_APP_ORIGIN and `npm run dev` running in checkout-web-sdk.
+test.describe('Apple Pay payments — button', () => {
+  test.beforeEach(async ({ page, request, baseURL }) => {
+    test.skip(
+      !baseURL?.startsWith('https://'),
+      'Apple Pay only runs on an https page: set PUBLIC_APP_ORIGIN to the https app (npm run test:e2e)'
+    );
+    test.skip(
+      !(await applePayPage.isLocalSdkRunning(request)),
+      'The Apple Pay page loads the SDK from this computer: run `npm run dev` in checkout-web-sdk'
+    );
+    await applePayPage.routeLocalSdk(page);
+
+    await page.goto(MONOREPO_URLS.BASE);
+    await landingPage.clickOnApplePayButton(page);
+    await applePayPage.addProductAndProceed(page);
+    await waitForAuthParams(page);
+    await applePayPage.waitForButton(page);
+  });
+
+  test('Button label: each label changes the text on the Apple Pay button', async ({ page }) => {
+    await test.step('Not sent: the SDK draws the logo-only plain button', async () => {
+      await applePayPage.expectButtonLabel(page, 'plain', '');
+    });
+
+    for (const { value, en } of TEST_DATA.APPLE_PAY_BUTTON_LABELS) {
+      await test.step(`label ${value}: "${en || 'Apple Pay logo only'}"`, async () => {
+        await applePayPage.selectButtonLabel(page, value);
+        await applePayPage.expectButtonLabel(page, value, en);
+      });
+    }
+
+    await test.step('Back to Not sent: the plain button again', async () => {
+      await applePayPage.selectButtonLabel(page, '');
+      await applePayPage.expectButtonLabel(page, 'plain', '');
+    });
+  });
+
+  test('Button colour: each colour changes the Apple Pay button colours', async ({ page }) => {
+    const [black, ...otherColours] = TEST_DATA.APPLE_PAY_BUTTON_COLOURS;
+
+    // A labelled button, so the words get coloured too.
+    await applePayPage.selectButtonLabel(page, 'buy');
+    await applePayPage.expectButtonLabel(page, 'buy', 'Buy with');
+
+    await test.step('Not sent: the SDK draws a black button', async () => {
+      await applePayPage.expectButtonColour(page, black);
+    });
+
+    // Black last, so the button changes on every pick.
+    for (const colour of [...otherColours, black]) {
+      await test.step(`colour ${colour.value}`, async () => {
+        await applePayPage.selectButtonColour(page, colour.value);
+        await applePayPage.expectButtonColour(page, colour);
+      });
+    }
+
+    await test.step('Back to Not sent: black again', async () => {
+      await applePayPage.selectButtonColour(page, 'white');
+      await applePayPage.expectButtonColour(page, TEST_DATA.APPLE_PAY_BUTTON_COLOURS[1]);
+      await applePayPage.selectButtonColour(page, '');
+      await applePayPage.expectButtonColour(page, black);
+    });
+  });
+
+  test('Button size: width, height, corner radius, padding and box sizing change the Apple Pay button', async ({ page }) => {
+    const size = TEST_DATA.APPLE_PAY_BUTTON_SIZE;
+
+    // A labelled button: its minimum width (140px) is the larger one, and the size is above it.
+    await applePayPage.selectButtonLabel(page, 'buy');
+    await applePayPage.expectButtonLabel(page, 'buy', 'Buy with');
+
+    await test.step('Not sent: the SDK draws a 100% by 44px button', async () => {
+      await applePayPage.expectButtonDefaultSize(page);
+    });
+
+    await test.step(`${size.width} wide, ${size.height} high, ${size.borderRadius} corners, ${size.padding} padding, content-box`, async () => {
+      await applePayPage.setButtonSize(page, size);
+      await applePayPage.selectButtonBoxSizing(page, 'content-box');
+      // content-box: the padding is added to the width and height.
+      await applePayPage.expectButtonSize(page, size, 'content-box');
+    });
+
+    await test.step('border-box: the same width and height now include the padding', async () => {
+      await applePayPage.selectButtonBoxSizing(page, 'border-box');
+      await applePayPage.expectButtonSize(page, size, 'border-box');
+    });
+  });
+
+  test('Button language: fr-FR shows each label in French', async ({ page }) => {
+    const french = TEST_DATA.APPLE_PAY_LOCALE_FRENCH;
+
+    await test.step(`Language ${french}: the button is drawn in French`, async () => {
+      await applePayPage.setButtonLanguage(page, french);
+      await applePayPage.expectButtonLanguage(page, french);
+    });
+
+    for (const { value, fr } of TEST_DATA.APPLE_PAY_BUTTON_LABELS) {
+      await test.step(`label ${value} in French: "${fr || 'Apple Pay logo only'}"`, async () => {
+        await applePayPage.selectButtonLabel(page, value);
+        await applePayPage.expectButtonLabel(page, value, fr);
+        await page.waitForTimeout(1000);
+        await applePayPage.expectButtonLanguage(page, french);
+      });
+    }
+
+    // The loop above ended on the `tip` label.
+    await test.step('Language cleared: the tip label goes back to English', async () => {
+      await applePayPage.setButtonLanguage(page, '');
+      await applePayPage.expectButtonLabel(page, 'tip', 'Tip with');
+      await expect(applePayPage.getButton(page)).not.toHaveAttribute('locale');
+    });
+  });
+});
+
+// The Express Checkout card form on the Apple Pay page. It uses the staging SDK's `rc` build from the
+// CDN (no dev servers, no https needed), so the app has to serve the staging SDK host (SDK_BASE_URL).
+test.describe('Apple Pay payments — Express Checkout card form', () => {
+  test.beforeEach(async ({ page, request }) => {
+    test.skip(
+      !(await applePayPage.servesCoreTestSdk(request)),
+      'The card form only tokenizes at core-test with the staging SDK: run against the app whose SDK_BASE_URL is core-test'
+    );
+    await applePayPage.routeRcSdk(page);
+
+    await page.goto(MONOREPO_URLS.BASE);
+    await landingPage.clickOnExpressCheckoutButton(page);
+    await landingPage.clickOnApplePayButton(page);
+    await applePayPage.addProductAndProceed(page);
+    await applePayPage.useCdnSdk(page);
+    await waitForAuthParams(page);
+    await applePayPage.expectExpressCheckoutForm(page);
+  });
+
+  test('Pay tokenizes the card with payment_methods/restricted.json', async ({ page }) => {
+    await helperFunctions.fillExpressCheckoutForm(page, TEST_DATA.CARD_NUMBER, {
+      firstName: TEST_DATA.FIRST_NAME,
+      lastName: TEST_DATA.LAST_NAME,
+      cvv: TEST_DATA.CVV,
+      expiryMonth: TEST_DATA.EXPIRY_MONTH,
+      expiryYear: getValidYearString(),
+    });
+
+    const tokenizeCall = applePayPage.waitForTokenizeCall(page);
+    await helperFunctions.clickOnExpressCheckoutSubmitButton(page);
+    const response = await tokenizeCall;
+    const request = response.request();
+
+    await test.step('The card goes to core-test restricted.json from the iframe', async () => {
+      expect(request.method()).toBe('POST');
+      expect(request.url()).toBe(TEST_DATA.APPLE_PAY_TOKENIZE_URL);
+      expect(request.headers()['content-type']).toContain('application/json');
+
+      const body = request.postDataJSON();
+      expect(body.payment_method.credit_card).toEqual(
+        expect.objectContaining({
+          number: TEST_DATA.CARD_NUMBER,
+          verification_value: TEST_DATA.CVV,
+          first_name: TEST_DATA.FIRST_NAME,
+          last_name: TEST_DATA.LAST_NAME,
+          month: TEST_DATA.EXPIRY_MONTH,
+          year: getValidYearString(),
+        })
+      );
+      // Signed with the auth params the page fetched.
+      for (const field of ['environment_key', 'nonce', 'timestamp', 'signature', 'certificate_token']) {
+        expect(body[field], `${field} is sent`).toBeTruthy();
+      }
+    });
+
+    await test.step('Core accepts it and returns a payment method for the card', async () => {
+      const responseText = await response.text();
+      expect(response.ok(), `status ${response.status()}: ${responseText}`).toBe(true);
+
+      const { transaction } = JSON.parse(responseText);
+      expect(transaction.succeeded).toBe(true);
+      expect(transaction.payment_method.token).toBeTruthy();
+      expect(transaction.payment_method.payment_method_type).toBe('credit_card');
+      expect(transaction.payment_method.last_four_digits).toBe(TEST_DATA.CARD_NUMBER.slice(-4));
+    });
+
+    // The SDK emits tokenGenerated with Core's transaction once the call succeeds; the page logs it.
+    await test.step('The SDK reports the token to the page as tokenGenerated', async () => {
+      await expect(page.locator(SELECTORS.APPLE_PAY_EVENT_LOG)).toContainText('tokenGenerated (card form)', {
+        timeout: 20000,
+      });
+    });
+  });
+});
