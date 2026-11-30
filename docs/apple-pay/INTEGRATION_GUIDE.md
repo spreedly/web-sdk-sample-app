@@ -640,6 +640,28 @@ sdk.setApplePayTotal({ total: { label: 'Example Shop', amount: '52.00' } });
 - `applePay.metadata` is the only metadata on Apple Pay payment methods. `submitParams` applies to
   card payments only.
 
+### Apple Pay and Google Pay together in a dialog
+
+Apple Pay needs no extra setup in Express Checkout's own dialog. If you also want
+[Google Pay](../google-pay/INTEGRATION_GUIDE.md) in a dialog, for now open the form in a dialog of
+your own and embed it there with `parentContainerId`:
+
+```js
+openPaymentDialog(); // your own dialog, which contains <div id="dialog-checkout"></div>
+
+sdk.expressCheckout({
+  parentContainerId: 'dialog-checkout',
+  applePay: { /* as above */ },
+  googlePay: { /* see the Google Pay integration guide */ },
+});
+```
+
+- Give your dialog a z-index below `2147483647`. In browsers other than Safari, Apple's QR-code
+  window uses that value, and a dialog with the same value can cover it.
+- Close your dialog yourself, for example after `applePayTokenGenerated` or
+  `googlePayTokenGenerated`, and call `sdk.close()` to remove the form and both buttons.
+- Give the container a fixed height, with room for the wallet row above the card form.
+
 You can also use `window.SpreedlyApplePay` directly with the Express Checkout bundle, as in
 [step 3](#3-add-apple-pay-to-your-page), if you'd rather place the button yourself.
 
