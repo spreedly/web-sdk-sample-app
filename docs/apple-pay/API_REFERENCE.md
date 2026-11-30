@@ -169,8 +169,8 @@ again.
 |-------|------|----------|---------|--------------|
 | `environmentKey` | `string` | Yes | | Your Spreedly environment key, the same one your auth details carry. Tags the SDK's telemetry from the first event. Not a secret. Express Checkout sets it for you. |
 | `merchantIdentifier` | `string` | Yes | | Your Apple Merchant ID. Used only for `applePayCapabilities()` when `checkPaymentCredentialStatus` is `true`. Never sent to Spreedly. |
-| `countryCode` | `string` | Yes | | Two letters (ISO 3166-1 alpha-2), either case, passed to Apple unchanged. Apple: the country of the merchant's principal place of business; ask your payment processor which code to use. |
-| `currencyCode` | `string` | Yes | | Three letters (ISO 4217), either case, passed to Apple unchanged. |
+| `countryCode` | `string` | Yes | | Two letters (ISO 3166-1 alpha-2), either case. The SDK sends it to Apple in uppercase. Apple: the country of the merchant's principal place of business; ask your payment processor which code to use. |
+| `currencyCode` | `string` | Yes | | Three letters (ISO 4217), either case. The SDK sends it to Apple in uppercase. |
 | `total` | `ApplePayLineItem` | Yes | | The total for the first tap. Change it with `setTotal()`. A zero amount needs Apple Pay JS version 4. See [ApplePayLineItem](#applepaylineitem). |
 | `onValidateMerchant` | `(request: { validationURL: string }) => Promise<unknown>` | Yes | | Gets a merchant session from Apple through your server. See [onValidateMerchant](#onvalidatemerchant). |
 | `getAuthDetails` | `() => Promise<AuthDetails>` | Yes | | Returns freshly signed Spreedly auth details. See [getAuthDetails](#getauthdetails). |
@@ -178,7 +178,7 @@ again.
 | `checkPaymentCredentialStatus` | `boolean` | No | `false` | Asks Apple whether the shopper has a card in Wallet that can pay you. See [below](#checkpaymentcredentialstatus). |
 | `supportedNetworks` | `string[]` | No | `visa`, `masterCard`, `amex`, `discover`, `jcb`, `maestro`, `elo`, `cartesBancaires`, `interac`, `mada`, `bancontact`, `dankort` | Apple network names, in the order you prefer. From iOS 15.4 and macOS 12.3, Apple makes the first one listed the default network for a co-badged card. Most merchants should set this: list only networks your gateway processes, or the shopper can approve a card your gateway then declines. Names aren't checked against a list. A network too new for the browser is left out. See [Apple Pay JS version](#apple-pay-js-version). China Union Pay isn't in the defaults: to take it, list `chinaUnionPay` and add `supportsEMV` to `merchantCapabilities`, once you've checked that Spreedly and your gateway handle it. |
 | `merchantCapabilities` | `string[]` | No | `['supports3DS']` | Must include `'supports3DS'`. Other values go to Apple unchecked. |
-| `supportedCountries` | `string[]` | No | | Two-letter codes, either case. Apple limits cards to those issued in these countries. A bad entry throws rather than being dropped. |
+| `supportedCountries` | `string[]` | No | | Two-letter codes, either case, sent to Apple in uppercase. Apple limits cards to those issued in these countries. A bad entry throws rather than being dropped. |
 | `requiredBillingContactFields` | `ApplePayContactField[]` | No | | What Apple returns in `billingContact` after the shopper approves. See [Contacts](#contacts). |
 | `requiredShippingContactFields` | `ApplePayContactField[]` | No | | What Apple returns in `shippingContact` after the shopper approves. |
 | `billingContact` | `ApplePayPaymentContact` | No | | A billing address on file, shown as the sheet's default. Needs `'postalAddress'` in `requiredBillingContactFields`; without it, the constructor throws. Sent to Apple only. |
