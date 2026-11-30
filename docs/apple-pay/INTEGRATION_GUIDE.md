@@ -1,7 +1,5 @@
 # Apple Pay — Integration Guide
 
-> **Preview.** Apple Pay in Spreedly's checkout SDK is in final testing and not yet released, so no published SDK version includes it yet. Method names, options and behaviour may change before release.
-
 This guide shows how to add an Apple Pay button to your checkout with Spreedly's checkout SDK. The
 SDK checks whether the shopper can pay with Apple Pay, draws Apple's own button, runs Apple's
 payment sheet, and sends Apple's encrypted payment data to Spreedly. You get back a **Spreedly

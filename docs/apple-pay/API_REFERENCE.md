@@ -1,7 +1,5 @@
 # Apple Pay — API Reference
 
-> **Preview.** Apple Pay in Spreedly's checkout SDK is in final testing and not yet released, so no published SDK version includes it yet. Method names, options and behaviour may change before release.
-
 The `SpreedlyApplePay` class, its configuration, the callbacks you supply, its events and error
 codes, and the `applePay` option of Express Checkout. Setup and integration steps are in
 [INTEGRATION_GUIDE.md](./INTEGRATION_GUIDE.md).
