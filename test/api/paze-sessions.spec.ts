@@ -60,10 +60,12 @@ const json = (status: number, body: unknown): TransportResponse => ({
 
 const pathOf = (url: string) => new URL(url).pathname.split('/').pop();
 
-// A fake Paze: tokens by default, and a scripted reply list per step.
+// A fake Paze: tokens by default, and a scripted reply list per step. A step in `gates` waits
+// for its promise before answering.
 class FakePaze {
   calls: TransportRequest[] = [];
   scripts: Record<string, Reply[]> = {};
+  gates: Record<string, Promise<void>> = {};
   defaults: Record<string, Handler> = {
     token: () => json(200, { access_token: ACCESS_TOKEN, expires_in: 300 }),
     create: request =>
@@ -109,6 +111,11 @@ class FakePaze {
   transport = async (request: TransportRequest): Promise<TransportResponse> => {
     this.calls.push(request);
     const step = this.step(request);
+    const gate = this.gates[step];
+    if (gate) {
+      delete this.gates[step];
+      await gate;
+    }
     const scripted = this.scripts[step]?.shift();
     const reply =
       scripted ?? this.defaults[step]!(request, this.calls.length - 1);
@@ -122,11 +129,15 @@ class FakePaze {
 }
 
 const setup = (
-  options: { spreedly?: () => Promise<{ token: string }> } = {}
+  options: {
+    spreedly?: () => Promise<{ token: string }>;
+    requestBudgetMs?: number;
+  } = {}
 ) => {
   const paze = new FakePaze();
   const logs: PazeCallLog[] = [];
   const spreedlyBodies: Record<string, unknown>[] = [];
+  const spreedlyTimeouts: number[] = [];
   const client = new PazeClient({
     settings: {
       environment: 'cat',
@@ -146,8 +157,9 @@ const setup = (
   const service = new PazeCheckoutService({
     paze: client,
     store,
-    createPaymentMethod: async body => {
+    createPaymentMethod: async (body, { timeoutMs }) => {
       spreedlyBodies.push(body);
+      spreedlyTimeouts.push(timeoutMs);
       return options.spreedly ? options.spreedly() : { token: 'PMsynthetic1' };
     },
     client: {
@@ -158,15 +170,28 @@ const setup = (
     certificateToken: 'CERTsynthetic',
     maxTransactionAmount: 10_000,
     currencies: new Set(['USD']),
+    requestBudgetMs: options.requestBudgetMs ?? 25_000,
+    spreedlyTimeoutMs: 10_000,
   });
-  return { paze, logs, spreedlyBodies, client, store, service };
+  return {
+    paze,
+    logs,
+    spreedlyBodies,
+    spreedlyTimeouts,
+    client,
+    store,
+    service,
+  };
 };
 
 const CREATE_BODY = {
   callbackURLScheme: SCHEME,
   intent: 'REVIEW_AND_PAY',
   transactionType: 'PURCHASE',
-  transactionValue: { transactionCurrency: 'USD', transactionAmount: '10.00' },
+  transactionValue: {
+    transactionCurrency: 'USD',
+    transactionAmount: '10.00',
+  },
   emailAddress: EMAIL,
   phoneNumber: null,
   shippingPreference: 'ALL',
@@ -176,7 +201,10 @@ const CREATE_BODY = {
 const COMPLETE_BODY = {
   code: CODE,
   transactionType: 'PURCHASE',
-  transactionValue: { transactionCurrency: 'USD', transactionAmount: '10.00' },
+  transactionValue: {
+    transactionCurrency: 'USD',
+    transactionAmount: '10.00',
+  },
   billingPreference: 'ALL',
   merchantCategoryCode: null,
 };
@@ -687,7 +715,7 @@ test.describe('Idempotent complete', () => {
     );
   });
 
-  test('a Paze complete failure fails the session', async () => {
+  test('a Paze complete answer that is an error fails the session', async () => {
     const { paze, service } = setup();
     paze.scripts.complete = [json(400, { reason: 'CODE_EXPIRED' })];
     const { sessionId } = await service.createSession(CREATE_BODY, CALLER);
@@ -697,6 +725,247 @@ test.describe('Idempotent complete', () => {
     await expect(
       service.completeSession(sessionId, COMPLETE_BODY, CALLER)
     ).rejects.toMatchObject({ status: 409 });
+  });
+});
+
+test.describe('Review and complete together', () => {
+  test('a review still waiting on Paze cannot undo a complete', async () => {
+    const { paze, service, store, spreedlyBodies } = setup();
+    const { sessionId } = await service.createSession(CREATE_BODY, CALLER);
+    let release!: () => void;
+    paze.gates.review = new Promise(resolve => (release = resolve));
+
+    const review = service.reviewSession(sessionId, { code: CODE }, CALLER);
+    const complete = service.completeSession(sessionId, COMPLETE_BODY, CALLER);
+    // Let review reach Paze, then let it answer.
+    await new Promise(resolve => setTimeout(resolve, 20));
+    release();
+    await review;
+    const first = await complete;
+
+    expect(store.get(sessionId, CALLER)?.status).toBe('COMPLETED');
+    const again = await service.completeSession(
+      sessionId,
+      COMPLETE_BODY,
+      CALLER
+    );
+    expect(again).toEqual(first);
+    expect(paze.callsFor('complete')).toHaveLength(1);
+    expect(spreedlyBodies).toHaveLength(1);
+  });
+
+  test('a review after complete answers 409 and calls nothing', async () => {
+    const { paze, service, store } = setup();
+    const { sessionId } = await service.createSession(CREATE_BODY, CALLER);
+    await service.completeSession(sessionId, COMPLETE_BODY, CALLER);
+    const before = paze.calls.length;
+    await expect(
+      service.reviewSession(sessionId, { code: CODE }, CALLER)
+    ).rejects.toMatchObject({ status: 409 });
+    expect(paze.calls.length).toBe(before);
+    expect(store.get(sessionId, CALLER)?.status).toBe('COMPLETED');
+  });
+});
+
+test.describe('Complete failures that leave the code unspent', () => {
+  const retryAfter = async (
+    script: (paze: FakePaze) => void,
+    expected: unknown
+  ) => {
+    const { paze, service, store } = setup();
+    const { sessionId } = await service.createSession(CREATE_BODY, CALLER);
+    await service.reviewSession(sessionId, { code: CODE }, CALLER);
+    script(paze);
+    await expect(
+      service.completeSession(sessionId, COMPLETE_BODY, CALLER)
+    ).rejects.toBeInstanceOf(expected as never);
+    expect(store.get(sessionId, CALLER)?.status).toBe('REVIEWED');
+    const result = await service.completeSession(
+      sessionId,
+      COMPLETE_BODY,
+      CALLER
+    );
+    expect(result.paymentMethodToken).toBe('PMsynthetic1');
+  };
+
+  test('a failed token mint', async () => {
+    await retryAfter(paze => {
+      paze.scripts.token = [json(400, { error: 'invalid_client' })];
+    }, PazeApiError);
+  });
+
+  test("Paze's 429", async () => {
+    await retryAfter(paze => {
+      paze.scripts.complete = [json(429, { reason: 'TOO_MANY' })];
+    }, PazeApiError);
+  });
+
+  test('a refused connection on every origin', async () => {
+    await retryAfter(paze => {
+      paze.scripts.complete = [
+        new TransportError('ECONNREFUSED', false),
+        new TransportError('ECONNREFUSED', false),
+      ];
+    }, PazeUnavailableError);
+  });
+
+  test('a complete with no usable securedPayload fails the session', async () => {
+    const { paze, service, store } = setup();
+    paze.scripts.complete = [json(200, { data: {} })];
+    const { sessionId } = await service.createSession(CREATE_BODY, CALLER);
+    await expect(
+      service.completeSession(sessionId, COMPLETE_BODY, CALLER)
+    ).rejects.toBeInstanceOf(PazeInvalidResponseError);
+    expect(store.get(sessionId, CALLER)?.status).toBe('FAILED');
+  });
+});
+
+test.describe('Deadlines', () => {
+  test('every Paze call is capped by the route budget', async () => {
+    const { paze, service } = setup({ requestBudgetMs: 5_000 });
+    await service.createSession(CREATE_BODY, CALLER);
+    expect(paze.calls.length).toBeGreaterThan(0);
+    for (const call of paze.calls) {
+      expect(call.timeoutMs).toBeLessThanOrEqual(5_000);
+      expect(call.timeoutMs).toBeGreaterThan(0);
+    }
+  });
+
+  test('no call starts without time left', async () => {
+    const { paze, service } = setup({ requestBudgetMs: 500 });
+    await expect(
+      service.createSession(CREATE_BODY, CALLER)
+    ).rejects.toMatchObject({ step: 'token', sent: false });
+    expect(paze.calls).toHaveLength(0);
+  });
+
+  test('the Spreedly call gets its own limit inside the budget', async () => {
+    const { service, spreedlyTimeouts } = setup();
+    const { sessionId } = await service.createSession(CREATE_BODY, CALLER);
+    await service.completeSession(sessionId, COMPLETE_BODY, CALLER);
+    expect(spreedlyTimeouts).toHaveLength(1);
+    expect(spreedlyTimeouts[0]).toBeLessThanOrEqual(10_000);
+    expect(spreedlyTimeouts[0]).toBeGreaterThan(9_000);
+  });
+});
+
+test.describe('Matching the web flow', () => {
+  const SHIPPING = {
+    line1: '1 Synthetic Way',
+    line2: 'Unit 2',
+    city: 'Phoenix',
+    state: 'AZ',
+    zip: '85001',
+    countryCode: 'US',
+  };
+  const SPREEDLY_SHIPPING = {
+    shipping_address1: '1 Synthetic Way',
+    shipping_address2: 'Unit 2',
+    shipping_city: 'Phoenix',
+    shipping_state: 'AZ',
+    shipping_zip: '85001',
+    shipping_country: 'US',
+  };
+
+  test("complete's shipping address is returned and sent to Spreedly", async () => {
+    const { paze, service, spreedlyBodies } = setup();
+    paze.scripts.complete = [
+      json(200, {
+        data: { securedPayload: SECURED_PAYLOAD, shippingAddress: SHIPPING },
+      }),
+    ];
+    const { sessionId } = await service.createSession(
+      { ...CREATE_BODY, intent: 'EXPRESS_CHECKOUT' },
+      CALLER
+    );
+    const result = await service.completeSession(
+      sessionId,
+      COMPLETE_BODY,
+      CALLER
+    );
+    expect(result.shippingAddress).toEqual(SHIPPING);
+    expect(spreedlyBodies[0]).toMatchObject(SPREEDLY_SHIPPING);
+  });
+
+  test("review's shipping address is used when complete has none", async () => {
+    const { paze, service, spreedlyBodies } = setup();
+    paze.scripts.review = [json(200, { data: { shippingAddress: SHIPPING } })];
+    const { sessionId } = await service.createSession(CREATE_BODY, CALLER);
+    await service.reviewSession(sessionId, { code: CODE }, CALLER);
+    const result = await service.completeSession(
+      sessionId,
+      COMPLETE_BODY,
+      CALLER
+    );
+    expect(result.shippingAddress).toEqual(SHIPPING);
+    expect(spreedlyBodies[0]).toMatchObject(SPREEDLY_SHIPPING);
+  });
+
+  test('complete sends merchantCategoryCode 5999 unless the app gives one', async () => {
+    const { paze, service } = setup();
+    const { sessionId } = await service.createSession(CREATE_BODY, CALLER);
+    await service.completeSession(sessionId, COMPLETE_BODY, CALLER);
+    expect(
+      bodyOf(paze.callsFor('complete')[0]!).data.transactionOptions
+    ).toMatchObject({ merchantCategoryCode: '5999' });
+  });
+
+  test('the email is trimmed and lowercased', async () => {
+    const { paze, service } = setup();
+    await service.createSession(
+      { ...CREATE_BODY, emailAddress: '  Shopper@Example.COM ' },
+      CALLER
+    );
+    expect(bodyOf(paze.callsFor('create')[0]!).data.emailAddress).toBe(EMAIL);
+  });
+
+  test('Paze gets transactionCurrency, never transactionCurrencyCode', async () => {
+    const { paze, service } = setup();
+    const { sessionId } = await service.createSession(CREATE_BODY, CALLER);
+    await service.completeSession(sessionId, COMPLETE_BODY, CALLER);
+    for (const step of ['create', 'complete']) {
+      expect(bodyOf(paze.callsFor(step)[0]!).data.transactionValue).toEqual({
+        transactionCurrency: 'USD',
+        transactionAmount: '10.00',
+      });
+    }
+  });
+
+  test('transactionCurrencyCode from the app is refused', async () => {
+    const { paze, service } = setup();
+    await expect(
+      service.createSession(
+        {
+          ...CREATE_BODY,
+          transactionValue: {
+            transactionCurrencyCode: 'USD',
+            transactionAmount: '10.00',
+          },
+        },
+        CALLER
+      )
+    ).rejects.toMatchObject({ status: 400 });
+    expect(paze.calls).toHaveLength(0);
+  });
+
+  test('a missing or malformed callbackURLScheme answers 400 before any call', async () => {
+    const { paze, service } = setup();
+    for (const scheme of [
+      undefined,
+      '',
+      { scheme: 'x' },
+      '1abc',
+      'bad scheme',
+      'a'.repeat(65),
+    ]) {
+      await expect(
+        service.createSession(
+          { ...CREATE_BODY, callbackURLScheme: scheme },
+          CALLER
+        )
+      ).rejects.toMatchObject({ status: 400 });
+    }
+    expect(paze.calls).toHaveLength(0);
   });
 });
 

@@ -34,21 +34,35 @@ const SESSION_TTL_MS = 30 * 60_000; // until Paze confirms its session lifetime
 const MAX_SESSIONS = 5_000;
 const MAX_TRANSACTION_AMOUNT = 10_000; // a demo cap on the shopper-supplied amount
 const SHOPPER_SESSION_PATTERN = /^[A-Za-z0-9._:-]{16,128}$/;
+// Under Heroku's 30 s router limit, so the app always gets this API's JSON.
+const REQUEST_BUDGET_MS = 25_000;
+const SPREEDLY_TIMEOUT_MS = 10_000;
+const PAZE_CONNECT_TIMEOUT_MS = 5_000;
+const PAZE_CALL_TIMEOUT_MS = 20_000;
+// axios codes for a request that never left this machine: no DNS answer, or no connection.
+const NOT_SENT_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN']);
 
 const store = new PazeSessionStore({
   ttlMs: SESSION_TTL_MS,
   maxSessions: MAX_SESSIONS,
 });
 
-const createPaymentMethod: CreateSpreedlyPaymentMethod = async token => {
-  // Retried once with the same body after a network error or a 5xx. The session lock and the
-  // COMPLETED status keep this to one payment method per sessionId.
+const createPaymentMethod: CreateSpreedlyPaymentMethod = async (
+  token,
+  { timeoutMs }
+) => {
+  // POST payment_methods isn't idempotent, so it's retried once only when the first request
+  // can't have reached Spreedly (no DNS answer or a refused connection). A timeout, a reset or a
+  // 5xx may follow a payment method Spreedly did create, so those aren't retried here.
+  const deadline = Date.now() + timeoutMs;
   for (let attempt = 1; ; attempt++) {
     const startedAt = Date.now();
     try {
-      const response = await core.post('/v1/payment_methods.json', {
-        payment_method: { third_party_network_token: token },
-      });
+      const response = await core.post(
+        '/v1/payment_methods.json',
+        { payment_method: { third_party_network_token: token } },
+        { timeoutMs: Math.max(deadline - startedAt, 1) }
+      );
       const paymentMethod = response.data?.transaction?.payment_method;
       console.info(
         JSON.stringify({
@@ -85,7 +99,9 @@ const createPaymentMethod: CreateSpreedlyPaymentMethod = async token => {
       );
       const retryable =
         axios.isAxiosError(error) &&
-        (!error.response || error.response.status >= 500);
+        !error.response &&
+        NOT_SENT_CODES.has(error.code || '') &&
+        deadline - Date.now() >= 1_000;
       if (!retryable || attempt >= 2) {
         throw axios.isAxiosError(error) && error.response
           ? new SpreedlyApiError(error.response.status, error.response.data)
@@ -131,8 +147,8 @@ const getService = (): PazeCheckoutService | null => {
       clientContextKey: config.pazeClientContextKey,
     },
     transport: createHttpsTransport({
-      connectTimeoutMs: 5_000,
-      totalTimeoutMs: 20_000,
+      connectTimeoutMs: PAZE_CONNECT_TIMEOUT_MS,
+      totalTimeoutMs: PAZE_CALL_TIMEOUT_MS,
     }),
     log: entry => console.info(JSON.stringify(entry)),
   });
@@ -148,6 +164,8 @@ const getService = (): PazeCheckoutService | null => {
     certificateToken: config.pazeCertificateToken,
     maxTransactionAmount: MAX_TRANSACTION_AMOUNT,
     currencies: new Set(['USD']),
+    requestBudgetMs: REQUEST_BUDGET_MS,
+    spreedlyTimeoutMs: SPREEDLY_TIMEOUT_MS,
   });
   return service;
 };
@@ -178,8 +196,9 @@ const backendError = (
 };
 
 // Every non-2xx answer has one of two shapes, which the SDK's client reads into
-// PazeBackendException. A Paze failure passes Paze's status and body through unchanged, and a
-// Spreedly failure passes Spreedly's, as sendCoreError does on the other routes.
+// PazeBackendException. A Paze or Spreedly failure answers 502 (429 for Paze's 429) with the
+// upstream status and body in the JSON, so an upstream 401 or 404 is never mistaken for this
+// API's own (wrong demo key, unknown session).
 const sendError = (req: Request, res: Response, error: unknown): void => {
   if (error instanceof PazeApiError) {
     const status = error.status === 429 ? 429 : 502;
@@ -192,10 +211,11 @@ const sendError = (req: Request, res: Response, error: unknown): void => {
     return;
   }
   if (error instanceof SpreedlyApiError) {
-    logFailure(req, error.status, `${error.name}: ${error.message}`);
-    res.status(error.status).json({
+    logFailure(req, 502, `${error.name} (Spreedly ${error.status})`);
+    res.status(502).json({
       source: 'backend',
       message: error.message,
+      spreedlyStatusCode: error.status,
       spreedlyError: error.body ?? null,
     });
     return;
@@ -269,15 +289,14 @@ const readSessionId = (req: Request, res: Response): string | null => {
   return sessionId;
 };
 
-// Create is limited per shopper (X-Shopper-Session), falling back to the caller's IP.
+// Create is limited per caller IP. Not per X-Shopper-Session: the caller picks that, so a new
+// value per request would get a fresh limit each time.
 export const pazeCreateSessionRateLimit = rateLimit({
   windowMs: 60_000,
   limit: 10,
   standardHeaders: 'draft-8',
   legacyHeaders: false,
-  keyGenerator: req =>
-    callerKeyOf(req) ||
-    ipKeyGenerator(clientIp(req, Boolean(config.edgeGuard))),
+  keyGenerator: req => ipKeyGenerator(clientIp(req, Boolean(config.edgeGuard))),
   validate: { xForwardedForHeader: false },
   handler: (req, res) => {
     logFailure(req, 429, 'RateLimited');

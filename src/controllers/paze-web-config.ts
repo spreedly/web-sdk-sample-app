@@ -1,29 +1,19 @@
 import { Request, Response } from 'express';
 import config from '../config';
-import { PAZE_ENVIRONMENTS } from '../paze/pazeClient';
+import { resolvePazeWebConfig } from '../paze/webConfig';
 
 // GET /api/v1/paze/web-config
-// The Paze client settings and wallet host the web demo page needs, so it follows
-// PAZE_ENVIRONMENT like the mobile session routes. None of these are secret: Paze's web SDK
-// puts them in the page.
+// The Paze client settings and wallet host the web demo page needs. With PAZE_ENVIRONMENT,
+// PAZE_CLIENT_ID, PAZE_CLIENT_NAME and PAZE_PROFILE_ID all set it follows them; otherwise it
+// answers the built-in CAT client, so this route never fails.
 export const getPazeWebConfig = (_req: Request, res: Response): void => {
   res.set('Cache-Control', 'no-store');
-  if (
-    !config.pazeEnvironment ||
-    !config.pazeClientId ||
-    !config.pazeClientName ||
-    !config.pazeProfileId
-  ) {
-    res.status(503).json({ error: 'not_configured' });
-    return;
-  }
-  res.json({
-    environment: config.pazeEnvironment,
-    checkoutHost: PAZE_ENVIRONMENTS[config.pazeEnvironment].checkoutHost,
-    clientConfig: {
-      id: config.pazeClientId,
-      name: config.pazeClientName,
+  res.json(
+    resolvePazeWebConfig({
+      environment: config.pazeEnvironment,
+      clientId: config.pazeClientId,
+      clientName: config.pazeClientName,
       profileId: config.pazeProfileId,
-    },
-  });
+    })
+  );
 };

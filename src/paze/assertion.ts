@@ -4,6 +4,8 @@ import { createSign, randomUUID } from 'crypto';
 // Paze signing key. Shared by /paze/oauth/token and the backend-mediated session routes.
 
 const ASSERTION_LIFETIME_S = 1800; // Paze's limit
+// The SDK rejects larger tokens as malformed.
+export const MAX_TOKEN_BYTES = 8 * 1024;
 
 export interface ClientAssertionSettings {
   loginId: string;
@@ -44,3 +46,17 @@ export const tokenForm = (clientAssertion: string, sessionId: string): string =>
     session_id: sessionId,
     client_assertion: clientAssertion,
   }).toString();
+
+// The access_token from a /token response body, or undefined when it's missing, blank or too
+// large. Shared by /paze/oauth/token and PazeClient.mintToken, so both apply the same checks.
+export const readAccessToken = (body: unknown): string | undefined => {
+  const token =
+    typeof body === 'object' && body !== null && !Array.isArray(body)
+      ? (body as Record<string, unknown>).access_token
+      : undefined;
+  return typeof token === 'string' &&
+    token.trim() &&
+    Buffer.byteLength(token, 'utf8') <= MAX_TOKEN_BYTES
+    ? token
+    : undefined;
+};

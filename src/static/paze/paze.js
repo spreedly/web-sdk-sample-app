@@ -220,7 +220,7 @@ async function loadPazeWalletSDK() {
     const response = await axios.get(`${API_BASE_URL}/paze/web-config`);
     webConfig = response.data;
   } catch {
-    throw new Error('Paze is not configured on the backend.');
+    throw new Error('Could not load the Paze settings from the backend.');
   }
   pazeClientConfig = webConfig.clientConfig;
 
@@ -507,8 +507,8 @@ async function init() {
   elements.resetBtn?.addEventListener('click', handleReset);
 
   try {
-    await loadPazeWalletSDK();
-    await loadSpreedlySDK();
+    // Independent of each other, so they load together.
+    await Promise.all([loadPazeWalletSDK(), loadSpreedlySDK()]);
 
     // Optional but recommended by the SDK. Not worth failing the demo over, so a
     // lookup failure just leaves the key empty.

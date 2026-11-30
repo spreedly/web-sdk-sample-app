@@ -1,6 +1,7 @@
 import {
   buildClientAssertion,
   ClientAssertionSettings,
+  readAccessToken,
   tokenForm,
 } from './assertion';
 import { deriveClientContext } from './clientContext';
@@ -51,7 +52,8 @@ const SESSION_PATHS: Record<Exclude<PazeStep, 'token'>, string> = {
   complete: '/v1/checkout/sessions/complete',
 };
 
-const MAX_TOKEN_BYTES = 8 * 1024;
+// A call isn't started with less time than this left before the route's deadline.
+const MIN_CALL_MS = 1_000;
 
 // Paze answered with an error status. Its status and body go back to the app unchanged.
 export class PazeApiError extends Error {
@@ -65,9 +67,14 @@ export class PazeApiError extends Error {
   }
 }
 
-// Paze couldn't be reached, or the connection broke before an answer.
+// Paze couldn't be reached, the connection broke before an answer, or the route ran out of
+// time. `sent` is false when no request for this step reached Paze, so a complete's code is
+// unspent.
 export class PazeUnavailableError extends Error {
-  constructor(readonly step: PazeStep) {
+  constructor(
+    readonly step: PazeStep,
+    readonly sent = true
+  ) {
     super(`Paze ${step} is unavailable`);
     this.name = 'PazeUnavailableError';
   }
@@ -162,22 +169,30 @@ export class PazeClient {
     return deriveClientContext(this.deps.settings.clientContextKey, sessionId);
   }
 
-  // sessions/create, review or complete, with `data` as the request's data object.
+  // sessions/create, review or complete, with `data` as the request's data object. `deadline`
+  // (ms since the epoch) bounds every call this makes, token mints included.
   async callSession(
     step: Exclude<PazeStep, 'token'>,
     sessionId: string,
-    data: Record<string, unknown>
+    data: Record<string, unknown>,
+    deadline?: number
   ): Promise<PazeSessionResponse> {
     const clientContext = this.clientContextFor(sessionId);
     const body = JSON.stringify({ clientContext, data });
-    let token = await this.mintToken(sessionId);
+    let token = await this.mintToken(sessionId, deadline);
     let reauthenticated = false;
     let attempt = 0;
+    // Whether any request for this step may have reached Paze.
+    let sent = false;
     const origins = this.hosts.apiOrigins;
 
     for (let i = 0; i < origins.length; i++) {
       const origin = origins[i];
       if (!origin) break;
+      const timeoutMs = this.timeLeft(deadline);
+      if (timeoutMs !== undefined && timeoutMs < MIN_CALL_MS) {
+        throw new PazeUnavailableError(step, sent);
+      }
       attempt++;
       const startedAt = this.now();
       let response: TransportResponse;
@@ -190,9 +205,11 @@ export class PazeClient {
             Accept: 'application/json',
           },
           body,
+          ...(timeoutMs !== undefined && { timeoutMs }),
         });
       } catch (error) {
         const connected = error instanceof TransportError && error.connected;
+        if (connected) sent = true;
         this.log(
           step,
           sessionId,
@@ -207,8 +224,9 @@ export class PazeClient {
         // connection failure.
         const mayRetry = step === 'complete' ? !connected : true;
         if (mayRetry && i + 1 < origins.length) continue;
-        throw new PazeUnavailableError(step);
+        throw new PazeUnavailableError(step, sent);
       }
+      sent = true;
 
       const parsed = parseJson(response.body);
       const ewSID = readEwSID(parsed, response.headers);
@@ -228,7 +246,7 @@ export class PazeClient {
       // A 401 gets one new token and one more try on the same origin.
       if (response.status === 401 && !reauthenticated) {
         reauthenticated = true;
-        token = await this.mintToken(sessionId);
+        token = await this.mintToken(sessionId, deadline);
         i--;
         continue;
       }
@@ -244,14 +262,22 @@ export class PazeClient {
       }
       return { body: parsed, ewSID };
     }
-    throw new PazeUnavailableError(step);
+    throw new PazeUnavailableError(step, sent);
+  }
+
+  private timeLeft(deadline?: number): number | undefined {
+    return deadline === undefined ? undefined : deadline - this.now();
   }
 
   // A new token for each Paze call, bound to the checkout's sessionId. Retried once after a
   // connection failure or a 5xx.
-  async mintToken(sessionId: string): Promise<string> {
+  async mintToken(sessionId: string, deadline?: number): Promise<string> {
     const { settings } = this.deps;
     for (let attempt = 1; attempt <= 2; attempt++) {
+      const timeoutMs = this.timeLeft(deadline);
+      if (timeoutMs !== undefined && timeoutMs < MIN_CALL_MS) {
+        throw new PazeUnavailableError('token', false);
+      }
       // A fresh assertion per attempt: each carries its own jti.
       const form = tokenForm(
         buildClientAssertion(settings.assertion),
@@ -267,6 +293,7 @@ export class PazeClient {
             Accept: 'application/json',
           },
           body: form,
+          ...(timeoutMs !== undefined && { timeoutMs }),
         });
       } catch {
         this.log(
@@ -279,7 +306,7 @@ export class PazeClient {
           'transport_error'
         );
         if (attempt < 2) continue;
-        throw new PazeUnavailableError('token');
+        throw new PazeUnavailableError('token', false);
       }
       const parsed = parseJson(response.body);
       const ok = response.status >= 200 && response.status < 300;
@@ -295,17 +322,13 @@ export class PazeClient {
       );
       if (response.status >= 500 && attempt < 2) continue;
       if (!ok) throw new PazeApiError('token', response.status, parsed);
-      const accessToken = isObject(parsed) ? parsed.access_token : undefined;
-      if (
-        typeof accessToken !== 'string' ||
-        !accessToken.trim() ||
-        Buffer.byteLength(accessToken, 'utf8') > MAX_TOKEN_BYTES
-      ) {
+      const accessToken = readAccessToken(parsed);
+      if (!accessToken) {
         throw new PazeInvalidResponseError('token', 'no usable access_token');
       }
       return accessToken;
     }
-    throw new PazeUnavailableError('token');
+    throw new PazeUnavailableError('token', false);
   }
 
   private log(

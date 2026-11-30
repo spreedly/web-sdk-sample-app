@@ -1,11 +1,20 @@
 import { Request, Response, NextFunction } from 'express';
 import config from '../config';
-import { PAZE_ENVIRONMENTS } from '../paze/pazeClient';
+import { resolvePazeWebConfig } from '../paze/webConfig';
 
 const appConnectSources = config.publicAppOrigin;
 
-// The web Paze page loads Paze's SDK from the host PAZE_ENVIRONMENT picks.
-const pazeCheckoutOrigin = `https://${PAZE_ENVIRONMENTS[config.pazeEnvironment || 'cat'].checkoutHost}`;
+// Not mounted yet: app.use(cspMiddleware) is commented out in app.ts, so none of this applies
+// until it is. When it is, the web Paze page loads Paze's SDK from the host /paze/web-config
+// gives it.
+const pazeCheckoutOrigin = `https://${
+  resolvePazeWebConfig({
+    environment: config.pazeEnvironment,
+    clientId: config.pazeClientId,
+    clientName: config.pazeClientName,
+    profileId: config.pazeProfileId,
+  }).checkoutHost
+}`;
 
 export const cspMiddleware = (req: Request, res: Response, next: NextFunction) => {
   res.setHeader(

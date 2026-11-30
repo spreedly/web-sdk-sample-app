@@ -153,7 +153,8 @@ const resolveBasicAuth = (): BasicAuthConfig | null => {
 };
 
 // PAZE_ENVIRONMENT picks Paze's hosts for the backend-mediated checkout: cat (default), uat or
-// production. An unknown value leaves it null, and the session routes answer not_configured.
+// production. An unknown value leaves it null: the session routes answer not_configured, and the
+// web page's /paze/web-config falls back to its built-in CAT client.
 const resolvePazeEnvironment = (): PazeEnvironment | null => {
   const raw = (process.env.PAZE_ENVIRONMENT || 'cat').trim().toLowerCase();
   if (isPazeEnvironment(raw)) return raw;
@@ -221,8 +222,9 @@ interface Config {
   pazeSigningPrivateKey: string;
   pazeTokenUrl: string;
   pazeDemoApiKey: string;
-  // Backend-mediated Paze checkout (POST /paze/sessions...). The mobile client fields fall back
-  // to the web ones.
+  // Backend-mediated Paze checkout (POST /paze/sessions...). sessions/create sends the same client
+  // (PAZE_CLIENT_ID / _NAME / PAZE_PROFILE_ID) as the web page; there are no separate mobile
+  // client settings. PAZE_MOBILE_LOGIN_ID is only the /token login.
   pazeEnvironment: PazeEnvironment | null;
   pazeClientContextKey: Buffer | null;
   // Apple Pay (web): merchant validation and domain verification. Merchant ID, display name,

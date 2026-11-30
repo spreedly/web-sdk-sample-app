@@ -1,5 +1,9 @@
 import { generateSessionId } from './clientContext';
-import { PazeClient, PazeInvalidResponseError } from './pazeClient';
+import {
+  PazeApiError,
+  PazeClient,
+  PazeInvalidResponseError,
+} from './pazeClient';
 import {
   CompleteResult,
   PazeSessionRecord,
@@ -24,8 +28,8 @@ export class BackendError extends Error {
   }
 }
 
-// Spreedly answered the payment method create with an HTTP error. Its status and body go back
-// to the app unchanged, as the other routes do with sendCoreError.
+// Spreedly answered the payment method create with an HTTP error. The route answers 502 with
+// Spreedly's status and body, so they can't be mistaken for this API's own 401 or 404.
 export class SpreedlyApiError extends Error {
   constructor(
     readonly status: number,
@@ -68,9 +72,11 @@ export interface SpreedlyPaymentMethod {
   lastFour?: string;
 }
 
-// Creates the payment method from the third_party_network_token body. Throws on failure.
+// Creates the payment method from the third_party_network_token body, giving up after
+// `timeoutMs`. Throws on failure.
 export type CreateSpreedlyPaymentMethod = (
-  thirdPartyNetworkToken: Record<string, unknown>
+  thirdPartyNetworkToken: Record<string, unknown>,
+  options: { timeoutMs: number }
 ) => Promise<SpreedlyPaymentMethod>;
 
 export interface CheckoutServiceDeps {
@@ -82,6 +88,12 @@ export interface CheckoutServiceDeps {
   // The sample has no order store, so the order is what create was given, within these limits.
   maxTransactionAmount: number;
   currencies: ReadonlySet<string>;
+  // Each route's whole budget: every Paze and Spreedly call it makes ends by then, so the app
+  // gets this API's JSON rather than the platform's router timeout (Heroku's is 30 s).
+  requestBudgetMs: number;
+  // The Spreedly payment method create's own limit, inside the budget.
+  spreedlyTimeoutMs: number;
+  now?: () => number;
 }
 
 export interface CreateSessionResult {
@@ -103,6 +115,12 @@ const PHONE_PATTERN = /^\+?[0-9]{6,15}$/;
 // code is a compact JWS that runs past 2 KB; 16 KB keeps the body under express.json's 32kb.
 const CODE_PATTERN = /^[\x21-\x7e]{1,16384}$/;
 const MCC_PATTERN = /^\d{4}$/;
+// The web Paze SDK's default merchant category code (miscellaneous retail).
+const DEFAULT_MCC = '5999';
+// An RFC 3986 URI scheme, bounded.
+const CALLBACK_SCHEME_PATTERN = /^[A-Za-z][A-Za-z0-9+.-]{0,63}$/;
+// A call isn't started with less time than this left.
+const MIN_CALL_MS = 1_000;
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -157,6 +175,44 @@ const ADDRESS_FIELDS = [
   'countryCode',
 ] as const;
 
+const readAddress = (raw: unknown): Record<string, string> | undefined => {
+  if (!isObject(raw)) return undefined;
+  const address: Record<string, string> = {};
+  for (const field of ADDRESS_FIELDS) {
+    const value = stringField(raw[field]);
+    if (value) address[field] = value;
+  }
+  return Object.keys(address).length > 0 ? address : undefined;
+};
+
+// Paze's shipping address as Spreedly's shipping_* fields, as the web flow sends them.
+const spreedlyShippingFields = (
+  address?: Record<string, string>
+): Record<string, string> => {
+  if (!address?.line1) return {};
+  const fields: Record<string, string | undefined> = {
+    shipping_address1: address.line1,
+    shipping_address2: address.line2,
+    shipping_city: address.city,
+    shipping_state: address.state,
+    shipping_zip: address.zip,
+    shipping_country: address.countryCode,
+  };
+  return Object.fromEntries(
+    Object.entries(fields).filter(
+      (entry): entry is [string, string] => typeof entry[1] === 'string'
+    )
+  );
+};
+
+const shippingAddressOf = (
+  data: Record<string, unknown>
+): Record<string, string> | undefined =>
+  readAddress(data.shippingAddress) ??
+  (isObject(data.consumer)
+    ? readAddress(data.consumer.shippingAddress)
+    : undefined);
+
 // The display-safe part of a sessions/complete response. Never the network token, its expiry,
 // the PAR, dynamicData or the ECI.
 export const displayFields = (
@@ -178,20 +234,12 @@ export const displayFields = (
   const fullName = stringField(consumerRaw.fullName) ?? stringField(joinedName);
   const emailAddress = stringField(consumerRaw.emailAddress, 254);
 
-  const billingRaw = isObject(maskedCard.billingAddress)
-    ? maskedCard.billingAddress
-    : isObject(data.billingAddress)
-      ? data.billingAddress
-      : undefined;
-  let billingAddress: Record<string, string> | undefined;
-  if (billingRaw) {
-    billingAddress = {};
-    for (const field of ADDRESS_FIELDS) {
-      const value = stringField(billingRaw[field]);
-      if (value) billingAddress[field] = value;
-    }
-    if (Object.keys(billingAddress).length === 0) billingAddress = undefined;
-  }
+  const billingAddress = readAddress(
+    isObject(maskedCard.billingAddress)
+      ? maskedCard.billingAddress
+      : data.billingAddress
+  );
+  const shippingAddress = shippingAddressOf(data);
 
   return {
     ...(network && { paymentCardNetwork: network }),
@@ -203,12 +251,23 @@ export const displayFields = (
       },
     }),
     ...(billingAddress && { billingAddress }),
+    ...(shippingAddress && { shippingAddress }),
   };
 };
 
 export class PazeCheckoutService {
-  constructor(private readonly deps: CheckoutServiceDeps) {}
+  private readonly now: () => number;
 
+  constructor(private readonly deps: CheckoutServiceDeps) {
+    this.now = deps.now || Date.now;
+  }
+
+  private deadline(): number {
+    return this.now() + this.deps.requestBudgetMs;
+  }
+
+  // Paze's session API names the field transactionCurrency. The web SDK's checkout() calls it
+  // transactionCurrencyCode; that name isn't used here.
   private readTransactionValue(value: unknown): TransactionValue {
     if (!isObject(value)) {
       throw new BackendError(400, 'transactionValue is required');
@@ -235,9 +294,17 @@ export class PazeCheckoutService {
   ): Promise<CreateSessionResult> {
     if (!isObject(body))
       throw new BackendError(400, 'body must be a JSON object');
+    const deadline = this.deadline();
 
-    // Sent to Paze as the app gave it; Paze rejects one it doesn't accept.
+    // Checked for shape here, so a bad one costs no Paze call. Paze decides whether it's
+    // registered.
     const callbackURLScheme = body.callbackURLScheme;
+    if (
+      typeof callbackURLScheme !== 'string' ||
+      !CALLBACK_SCHEME_PATTERN.test(callbackURLScheme)
+    ) {
+      throw new BackendError(400, 'callbackURLScheme is invalid');
+    }
     const intent = body.intent;
     if (typeof intent !== 'string' || !INTENTS.has(intent)) {
       throw new BackendError(400, 'intent is invalid');
@@ -248,8 +315,11 @@ export class PazeCheckoutService {
       transactionType === 'CARD_ON_FILE'
         ? undefined
         : this.readTransactionValue(body.transactionValue);
+    // Lowercased and trimmed, as the web page does before Paze sees it.
     const emailAddress = optionalString(
-      body.emailAddress,
+      typeof body.emailAddress === 'string'
+        ? body.emailAddress.trim().toLowerCase()
+        : body.emailAddress,
       'emailAddress',
       EMAIL_PATTERN
     );
@@ -306,7 +376,8 @@ export class PazeCheckoutService {
       const { body: response } = await this.deps.paze.callSession(
         'create',
         sessionId,
-        data
+        data,
+        deadline
       );
       checkoutUrl = this.readCheckoutUrl(response);
     } catch (error) {
@@ -353,18 +424,32 @@ export class PazeCheckoutService {
     body: unknown,
     callerKey: string
   ): Promise<{ pazeResponse: Record<string, unknown> }> {
-    const record = this.findSession(sessionId, callerKey);
+    const deadline = this.deadline();
     const code = readCode(body);
-    if (record.status !== 'CREATED' && record.status !== 'REVIEWED') {
-      throw new BackendError(409, 'session can no longer be reviewed');
-    }
-    const { body: response } = await this.deps.paze.callSession(
-      'review',
-      sessionId,
-      { sessionId, code }
-    );
-    this.deps.store.update(record, { status: 'REVIEWED' });
-    return { pazeResponse: response };
+    this.findSession(sessionId, callerKey);
+    // Under the session lock, so a review can't finish after a complete and undo it.
+    return this.deps.store.withLock(sessionId, async () => {
+      const record = this.findSession(sessionId, callerKey);
+      if (record.status !== 'CREATED' && record.status !== 'REVIEWED') {
+        throw new BackendError(409, 'session can no longer be reviewed');
+      }
+      const { body: response } = await this.deps.paze.callSession(
+        'review',
+        sessionId,
+        { sessionId, code },
+        deadline
+      );
+      // Checked again in case the record changed (or expired) while Paze answered.
+      if (record.status === 'CREATED' || record.status === 'REVIEWED') {
+        const responseData = isObject(response.data) ? response.data : response;
+        this.deps.store.update(record, {
+          status: 'REVIEWED',
+          reviewShippingAddress:
+            shippingAddressOf(responseData) ?? record.reviewShippingAddress,
+        });
+      }
+      return { pazeResponse: response };
+    });
   }
 
   async completeSession(
@@ -372,30 +457,39 @@ export class PazeCheckoutService {
     body: unknown,
     callerKey: string
   ): Promise<CompleteResult> {
+    // The budget starts on arrival, so time spent queued behind the lock counts.
+    const deadline = this.deadline();
     // Checked before taking the lock, so an unknown id never queues behind a real session.
     this.findSession(sessionId, callerKey);
     return this.deps.store.withLock(sessionId, async () => {
       const record = this.findSession(sessionId, callerKey);
       if (record.status === 'COMPLETED' && record.result) return record.result;
       if (record.status === 'COMPLETING' && record.pending) {
-        return this.finishPaymentMethod(record);
+        return this.finishPaymentMethod(record, deadline);
       }
       if (record.status !== 'CREATED' && record.status !== 'REVIEWED') {
         throw new BackendError(409, 'session can no longer be completed');
       }
       const data = this.completeData(record, body);
 
+      const previousStatus = record.status;
       this.deps.store.update(record, { status: 'COMPLETING' });
       let response: Record<string, unknown>;
       try {
         ({ body: response } = await this.deps.paze.callSession(
           'complete',
           sessionId,
-          data
+          data,
+          deadline
         ));
       } catch (error) {
-        // The code may be spent, so this session is done. The app starts a new checkout.
-        this.deps.store.update(record, { status: 'FAILED' });
+        // Paze answered the complete, so the code is spent: this session is done and the app
+        // starts a new checkout. Otherwise (no token, a 429, no connection, out of time) the
+        // session goes back, so the app can retry complete with the same code. If an
+        // unanswered request did spend the code, that retry gets Paze's error and fails here.
+        this.deps.store.update(record, {
+          status: pazeAnsweredComplete(error) ? 'FAILED' : previousStatus,
+        });
         throw error;
       }
 
@@ -415,7 +509,7 @@ export class PazeCheckoutService {
           display: displayFields(responseData),
         },
       });
-      return this.finishPaymentMethod(record);
+      return this.finishPaymentMethod(record, deadline);
     });
   }
 
@@ -451,11 +545,12 @@ export class PazeCheckoutService {
         'billingPreference',
         PREFERENCE_PATTERN
       ) ?? record.billingPreference;
-    const merchantCategoryCode = optionalString(
-      input.merchantCategoryCode,
-      'merchantCategoryCode',
-      MCC_PATTERN
-    );
+    const merchantCategoryCode =
+      optionalString(
+        input.merchantCategoryCode,
+        'merchantCategoryCode',
+        MCC_PATTERN
+      ) ?? DEFAULT_MCC;
 
     return {
       transactionType: record.transactionType,
@@ -464,7 +559,7 @@ export class PazeCheckoutService {
       transactionOptions: {
         payloadTypeIndicator: 'PAYMENT',
         billingPreference,
-        ...(merchantCategoryCode && { merchantCategoryCode }),
+        merchantCategoryCode,
       },
       ...(record.transactionType !== 'CARD_ON_FILE' && {
         transactionValue: record.transactionValue,
@@ -475,23 +570,46 @@ export class PazeCheckoutService {
   // Creates the Spreedly payment method once. On failure the session stays at COMPLETING with
   // the encrypted payload, so a retried complete finishes here without calling Paze again.
   private async finishPaymentMethod(
-    record: PazeSessionRecord
+    record: PazeSessionRecord,
+    deadline: number
   ): Promise<CompleteResult> {
     const pending = record.pending;
     if (!pending)
       throw new BackendError(409, 'session can no longer be completed');
 
+    // complete's response wins; review's is the fallback for REVIEW_AND_PAY.
+    if (!pending.display.shippingAddress && record.reviewShippingAddress) {
+      pending.display = {
+        ...pending.display,
+        shippingAddress: record.reviewShippingAddress,
+      };
+    }
+    const timeoutMs = Math.min(
+      this.deps.spreedlyTimeoutMs,
+      deadline - this.now()
+    );
+    if (timeoutMs < MIN_CALL_MS) {
+      throw new BackendError(
+        502,
+        'payment method creation failed; retry complete'
+      );
+    }
+
     let paymentMethod: SpreedlyPaymentMethod;
     try {
-      paymentMethod = await this.deps.createPaymentMethod({
-        certificate_token: this.deps.certificateToken,
-        secured_payload: this.deps.store.decryptPayload(
-          pending.encryptedSecuredPayload
-        ),
-        session_id: record.sessionId,
-        ...(pending.payloadId && { payload_id: pending.payloadId }),
-        source: 'paze',
-      });
+      paymentMethod = await this.deps.createPaymentMethod(
+        {
+          certificate_token: this.deps.certificateToken,
+          secured_payload: this.deps.store.decryptPayload(
+            pending.encryptedSecuredPayload
+          ),
+          session_id: record.sessionId,
+          ...(pending.payloadId && { payload_id: pending.payloadId }),
+          source: 'paze',
+          ...spreedlyShippingFields(pending.display.shippingAddress),
+        },
+        { timeoutMs }
+      );
     } catch (error) {
       console.warn(
         JSON.stringify({
@@ -526,3 +644,11 @@ export class PazeCheckoutService {
     return result;
   }
 }
+
+// Paze answered sessions/complete itself (not the token call), other than with a 429, or
+// answered 2xx with something unusable. Either way the code is spent.
+const pazeAnsweredComplete = (error: unknown): boolean =>
+  (error instanceof PazeApiError &&
+    error.step === 'complete' &&
+    error.status !== 429) ||
+  (error instanceof PazeInvalidResponseError && error.step === 'complete');

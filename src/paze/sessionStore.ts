@@ -25,6 +25,7 @@ export interface CompleteResult {
   lastFour?: string;
   consumer?: { fullName?: string; emailAddress?: string };
   billingAddress?: Record<string, string>;
+  shippingAddress?: Record<string, string>;
   merchantReference?: string;
 }
 
@@ -44,6 +45,8 @@ export interface PazeSessionRecord {
   transactionType: PazeTransactionType;
   transactionValue?: TransactionValue | undefined;
   billingPreference: string;
+  // The shipping address from sessions/review, used when complete's response has none.
+  reviewShippingAddress?: Record<string, string> | undefined;
   status: PazeSessionStatus;
   pending?: PendingPaymentMethod | undefined;
   result?: CompleteResult;

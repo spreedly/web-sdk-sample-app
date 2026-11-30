@@ -10,6 +10,8 @@ export interface TransportRequest {
   url: string;
   headers: Record<string, string>;
   body: string;
+  // Caps this call below the transport's own timeouts, so a route can keep to its deadline.
+  timeoutMs?: number;
 }
 
 export interface TransportResponse {
@@ -103,13 +105,14 @@ export const createHttpsTransport =
         }
       );
 
+      const cap = request.timeoutMs ?? Infinity;
       const connectTimer = setTimeout(
         () => fail('Paze connect timeout'),
-        options.connectTimeoutMs
+        Math.min(options.connectTimeoutMs, cap)
       );
       const totalTimer = setTimeout(
         () => fail('Paze request timeout'),
-        options.totalTimeoutMs
+        Math.min(options.totalTimeoutMs, cap)
       );
 
       req.on('socket', socket => {

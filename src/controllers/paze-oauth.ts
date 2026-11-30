@@ -4,12 +4,15 @@ import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import { timingSafeEqual } from 'crypto';
 import config from '../config';
 import { clientIp } from '../clientIp';
-import { buildClientAssertion } from '../paze/assertion';
+import {
+  buildClientAssertion,
+  readAccessToken,
+  tokenForm,
+} from '../paze/assertion';
 
 // POST /api/v1/paze/oauth/token
 // Mints a Paze access token for the Spreedly mobile SDK's Paze checkout (CAT/sandbox).
 const PAZE_TIMEOUT_MS = 15_000; // well under the SDK's 30 s budget, so this endpoint fails first
-const MAX_TOKEN_BYTES = 8 * 1024; // the SDK rejects larger tokens as malformed
 // Paze binds the token to the checkout session, so the app sends its session_id (JSON or form body).
 const SESSION_ID_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/;
 const isConfigured = (): boolean =>
@@ -82,13 +85,8 @@ export const getPazeAccessToken = async (
     return;
   }
 
-  const form = new URLSearchParams({
-    grant_type: 'client_credentials',
-    client_assertion_type:
-      'urn:ietf:params:oauth:client-assertion-type:jwt-bearer',
-    session_id: sessionId,
-    client_assertion: clientAssertion,
-  });
+  // The same form and access_token checks as the backend-mediated session routes.
+  const form = tokenForm(clientAssertion, sessionId);
 
   const startedAt = Date.now();
   let status: number;
@@ -99,6 +97,7 @@ export const getPazeAccessToken = async (
   };
   try {
     const response = await axios.post(config.pazeTokenUrl, form, {
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       timeout: PAZE_TIMEOUT_MS,
       validateStatus: () => true,
     });
@@ -123,12 +122,8 @@ export const getPazeAccessToken = async (
     res.status(502).json({ error: 'upstream_rejected' });
     return;
   }
-  const accessToken = data.access_token;
-  if (
-    typeof accessToken !== 'string' ||
-    !accessToken.trim() ||
-    Buffer.byteLength(accessToken, 'utf8') > MAX_TOKEN_BYTES
-  ) {
+  const accessToken = readAccessToken(data);
+  if (!accessToken) {
     res.status(502).json({ error: 'upstream_invalid' });
     return;
   }

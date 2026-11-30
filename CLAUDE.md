@@ -104,7 +104,14 @@ Do not reintroduce `POST /api/v1/payment_methods` as a forwarder to
   app session; review/complete only work for the creator). Sessions live in an in-memory map (30 min
   TTL), so a restart loses the duplicate-complete check. Without the settings these routes answer
   `503 {"source":"backend","message":"not_configured"}`. Unit tests: `test/api/paze-sessions.spec.ts`
-  (no `.env`, no network).
+  (no `.env`, no network). Each route has a 25 s budget (under Heroku's 30 s router limit) that every
+  Paze and Spreedly call shares. Review runs under the session lock, like complete. Complete marks a
+  session FAILED only when Paze answered it (not a 429); otherwise the app can retry with the same
+  code. Spreedly errors answer 502 with `spreedlyStatusCode`. The create rate limit is per client IP.
+  On staging, callers also need the staging Basic Auth header, or they get 401.
+- **Web Paze page settings** (`GET /api/v1/paze/web-config`, `src/paze/webConfig.ts`): the page reads its
+  wallet host and client from there. It uses `PAZE_ENVIRONMENT` + `PAZE_CLIENT_ID` / `_NAME` /
+  `PAZE_PROFILE_ID` when all are set and valid, otherwise the built-in CAT client, so it never fails.
 - **The Apple Pay vars are unsuffixed too.** Required: `APPLE_PAY_MERCHANT_IDENTITY_CERT` /
   `_KEY` (PEM, line breaks may be `\n`) and `APPLE_PAY_DOMAIN_ASSOCIATION` (Apple's verification
   file, served at `/.well-known/apple-developer-merchantid-domain-association`). Without them
