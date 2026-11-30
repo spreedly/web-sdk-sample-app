@@ -1,17 +1,13 @@
 /**
- * Apple Pay Demo
+ * Apple Pay checkout
  *
- * Hosted Fields (?sdk=hosted-fields): the standalone SpreedlyApplePay class draws Apple's button
- * into #apple-pay-button-container.
- * Express Checkout (?sdk=express-checkout): expressCheckout({ applePay }) draws the same button in
- * a wallet row above the card form, embedded in the page or in Express Checkout's pop-up (dialog
- * mode, chosen in the config panel).
+ * Hosted Fields bundle (?sdk=hosted-fields): the SpreedlyApplePay class draws Apple's button into
+ * #apple-pay-button-container.
+ * Express Checkout bundle (?sdk=express-checkout): expressCheckout({ applePay }) draws the same
+ * button above the card form, embedded in the page or in Express Checkout's pop-up.
  *
- * The SDK loads like on the other pages (`SpreedlyUtils.getSDKScriptUrl()`): from the CDN on the
- * deployed site, from the SDK dev servers when the page is opened on localhost.
- *
- * Every API call goes to this server (same origin): merchant validation needs the Merchant
- * Identity Certificate, which only the server holds.
+ * Every API call goes to this server: merchant validation needs the Merchant Identity Certificate,
+ * which only the server holds.
  */
 
 const API = '/api/v1';
@@ -19,8 +15,7 @@ const BUTTON_CONTAINER_ID = 'apple-pay-button-container';
 const EC_CONTAINER_ID = 'ec-container';
 const STORE_LABEL = 'Spreedly Demo Store';
 
-// The prefilled contact's fields in the settings panel: Apple's contact key → the panel field's name.
-// The panel starts with a synthetic contact; Apple validates the values (for example the phone).
+// Apple's contact key → the settings panel field for the prefilled contact.
 const PREFILL_FIELDS = {
   givenName: 'prefill-given-name',
   familyName: 'prefill-family-name',
@@ -43,8 +38,8 @@ let expressCheckout = null; // SpreedlyExpressCheckout (Express Checkout mode)
 let mountedPlacement = null; // 'embedded' or 'dialog': how the current Express Checkout was set up
 let dialogOpen = false; // Express Checkout's pop-up is showing
 let authAttempts = 0;
-// The total given to Apple for the next tap, and the total of the sheet that's open. The page charges
-// the open sheet's total, so the charge always matches what the shopper approved.
+// The total for the next tap, and the total of the sheet that's open. The page charges the open
+// sheet's total, so the charge matches what the shopper approved.
 let nextTapTotal = null;
 let openSheetTotal = null;
 let merchantIdentifier = null; // from GET /api/v1/apple-pay/config
@@ -95,7 +90,6 @@ function showResult(title, message, type) {
   elements['result-message'].textContent = message;
 }
 
-
 /** Converts '10.00' to 1000 for Spreedly's purchase API. */
 const toCents = amount => Math.round(Number(amount) * 100);
 
@@ -127,7 +121,6 @@ const list = value =>
 
 const currency = () => choice('currency-code');
 
-/** 'a=1, b=2' → { a: '1', b: '2' } */
 /** The prefilled contact from the panel's fields. Blank fields are left out. */
 function prefilledContact() {
   const contact = {};
@@ -140,6 +133,7 @@ function prefilledContact() {
   return contact;
 }
 
+/** 'a=1, b=2' → { a: '1', b: '2' } */
 function parseMetadata(value) {
   const metadata = {};
   list(value).forEach(pair => {
@@ -234,7 +228,6 @@ async function getAuthDetails() {
  */
 async function purchase(token) {
   try {
-    // The server refuses more than $15.00 (the Apple Pay purchase route), whatever the page sends.
     return await postJson('/apple-pay/purchase', {
       payment_method_token: token,
       amount: toCents(chargeAmount()),
@@ -277,7 +270,7 @@ function paymentRequestBase(paymentDescription) {
     request.billingAgreement = BILLING_AGREEMENT;
   }
   if (isTicked('token-notifications')) {
-    // No route answers here: Apple's notifications would fail.
+    // This demo server has no route here. A real store receives Apple's token updates at this URL.
     request.tokenNotificationURL = `${window.location.origin}${API}/apple-pay/token-notifications`;
   }
   return request;
@@ -413,7 +406,7 @@ function listen(target) {
 }
 
 async function handleEvent(event, payload) {
-  // Logged without the payment method object, which carries nothing the demo needs to show.
+  // The payment method object is left out of the log: it can hold the shopper's contact details.
   const { paymentMethod, ...shown } = payload || {};
   log(event, Object.keys(shown).length ? shown : undefined);
 
@@ -515,7 +508,7 @@ function teardown() {
 async function mountHostedFieldsMode() {
   if (typeof window.SpreedlyApplePay !== 'function') {
     setStatus(
-      'This SDK build has no SpreedlyApplePay yet: Apple Pay reaches the CDN when the SDK releases it.',
+      'This SDK build has no SpreedlyApplePay. Load an SDK version that includes Apple Pay.',
       'error'
     );
     return;
@@ -633,7 +626,7 @@ async function loadServerConfig() {
   environmentKey = auth.environmentKey || null;
   if (!data.configured) {
     setStatus(
-      'This server has no Apple Pay settings (APPLE_PAY_* env vars), so merchant validation will fail. See the README.',
+      'This server has no Apple Pay settings (APPLE_PAY_* env vars), so merchant validation will fail.',
       'error'
     );
   }

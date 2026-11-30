@@ -1,11 +1,10 @@
 /**
- * Apple Pay product page: pick some products, then Proceed opens the checkout page
- * (checkout.html, where the SDK draws the button and runs the sheet) with the cart total.
+ * Apple Pay product page: pick some products, then Proceed opens checkout.html with the cart.
+ * The checkout page prices the cart itself from products.js.
  *
  * The ?sdk= bundle chosen on the landing page is passed on unchanged.
  */
 
-// Synthetic products with small prices, from products.js.
 const { PRODUCTS, MAX_QUANTITY, findProduct, totalCents, toParam } = window.ApplePayDemoProducts;
 
 const APPLE_PAY_PAGE = './checkout.html';

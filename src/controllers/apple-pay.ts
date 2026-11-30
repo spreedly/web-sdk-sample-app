@@ -165,9 +165,9 @@ export const serveApplePayDomainAssociation = (
 };
 
 // POST /api/v1/apple-pay/purchase
-// Charges an Apple Pay payment method on the configured gateway, like /simple-purchase, but only up
-// to MAX_PURCHASE_CENTS. The demo's prices are small, and the browser can send any amount, so the
-// limit is checked here, not on the page.
+// Charges an Apple Pay payment method on the configured gateway, up to MAX_PURCHASE_CENTS. The
+// browser can send any amount, so the demo's limit is enforced here. A real store charges its own
+// server-side order total instead.
 export const MAX_PURCHASE_CENTS = 1500;
 const CURRENCY_PATTERN = /^[A-Z]{3}$/;
 

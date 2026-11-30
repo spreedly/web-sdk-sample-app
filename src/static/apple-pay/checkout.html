@@ -88,7 +88,7 @@
       border-color: var(--color-error);
     }
 
-    /* SDK config panel: one group per SpreedlyApplePay option, as on the PayPal page */
+    /* SDK config panel: one group per SpreedlyApplePay option */
     .cfg-heading {
       border-top: 1px solid var(--color-gray-200);
       color: var(--color-gray-500);
@@ -544,8 +544,8 @@
                 <li><code>onValidateMerchant</code> calls this server's <code>/api/v1/apple-pay/validate</code>.</li>
                 <li><code>getAuthDetails</code> calls <code>/api/v1/auth/params</code> for every attempt.</li>
                 <li>The SDK turns Apple's token into a Spreedly payment method.</li>
-                <li>The page charges it with <code>/api/v1/simple-purchase</code> on the test gateway, for the total
-                  the sheet last showed.</li>
+                <li>The page charges it with <code>/api/v1/apple-pay/purchase</code> on the Test gateway, for the
+                  total the sheet showed. The server refuses more than $15.00.</li>
               </ol>
             </div>
           </div>
