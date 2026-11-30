@@ -245,6 +245,22 @@ async function purchase(token) {
 /** processPayment: charge while the sheet is still open, so the sheet shows the real result. */
 async function processPayment(result) {
   log('processPayment', { token: result.token, cardType: result.cardType });
+  // A store rule, checked before charging: Apple's sheet stays open with the shipping address
+  // flagged, so the shopper can pick another one. Nothing is charged.
+  if (isTicked('us-shipping-only') && result.shippingContact?.countryCode?.toUpperCase() !== 'US') {
+    log('shipping address outside the US: not charged');
+    return {
+      success: false,
+      message: 'We ship to the US only.',
+      errors: [
+        {
+          code: 'addressUnserviceable',
+          contactField: 'postalAddress',
+          message: 'We ship to the US only.',
+        },
+      ],
+    };
+  }
   const data = await purchase(result.token);
   log('purchase (inside the sheet)', { success: data.success, state: data.transaction?.state });
   if (data.success === true) {
@@ -362,6 +378,9 @@ function buildApplePayConfig() {
     config.requiredBillingContactFields = billingFields;
   }
   const shippingFields = ticked('shipping-fields');
+  if (isTicked('us-shipping-only') && !shippingFields.includes('postalAddress')) {
+    shippingFields.push('postalAddress'); // the US-only rule needs the shipping address
+  }
   if (shippingFields.length) {
     config.requiredShippingContactFields = shippingFields;
   }

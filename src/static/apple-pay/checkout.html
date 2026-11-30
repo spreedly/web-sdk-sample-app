@@ -516,6 +516,17 @@
                 </div>
               </div>
 
+              <div class="cfg-group">
+                <div class="cfg-group-label">Shipping rule <code>processPayment</code> <code>errors</code></div>
+                <p class="cfg-hint">Only when charging inside the sheet. The store ships to the US only:
+                  <code>processPayment</code> answers any other shipping address with Apple's
+                  <code>addressUnserviceable</code> error, without charging. The sheet stays open with the address
+                  flagged, so the shopper can pick another. On, the page also asks for the shipping address.</p>
+                <div class="cfg-options">
+                  <label class="cfg-opt"><input type="checkbox" name="us-shipping-only"><span>Ship to the US only</span><span class="why">default: off</span></label>
+                </div>
+              </div>
+
               <!-- Spreedly -->
               <div class="cfg-heading">Spreedly</div>
               <div class="cfg-group">

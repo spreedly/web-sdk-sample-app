@@ -149,4 +149,49 @@ test.describe("Apple Pay demo", () => {
     expect((await purchase({ payment_method_token: "not a token!", amount: 100 })).status()).toBe(400);
     expect((await purchase({ payment_method_token: token, amount: 100, currency_code: "usd;" })).status()).toBe(400);
   });
+
+  test("the US-only shipping rule flags a non-US address in the sheet without charging", async ({ page }) => {
+    // Apple's sheet can't be automated, so a stand-in for SpreedlyApplePay keeps the config the page
+    // builds, and the test calls the page's processPayment the way the SDK would.
+    await page.route(/(localhost:5000\/index\.js|\/checkout\/sdk\/[^/]+\/index\.js)$/, route =>
+      route.fulfill({
+        contentType: "application/javascript",
+        body: `window.SpreedlyApplePay = class {
+          constructor(config) { window.lastApplePayConfig = config; }
+          on() {}
+          async mount() { return {}; }
+          setTotal() {}
+          destroy() {}
+        };`,
+      })
+    );
+    let purchases = 0;
+    await page.route("**/api/v1/apple-pay/purchase", route => {
+      purchases += 1;
+      return route.fulfill({ json: { success: true, transaction: { succeeded: true, state: "succeeded" } } });
+    });
+
+    await page.goto(`${MONOREPO_URLS.APPLE_PAY_CHECKOUT}?sdk=hosted-fields`);
+    await page.locator('input[name="charge-mode"][value="process-payment"]').check();
+    await page.locator('input[name="us-shipping-only"]').check();
+    await expect
+      .poll(() => page.evaluate(() => (window as any).lastApplePayConfig?.requiredShippingContactFields))
+      .toContain("postalAddress");
+
+    const pay = (countryCode: string) =>
+      page.evaluate(
+        code => (window as any).lastApplePayConfig.processPayment({ token: "PaymentMethodToken123", shippingContact: { countryCode: code } }),
+        countryCode
+      );
+
+    expect(await pay("GB")).toEqual({
+      success: false,
+      message: "We ship to the US only.",
+      errors: [{ code: "addressUnserviceable", contactField: "postalAddress", message: "We ship to the US only." }],
+    });
+    expect(purchases).toBe(0);
+
+    expect(await pay("US")).toEqual({ success: true });
+    expect(purchases).toBe(1);
+  });
 });
