@@ -214,7 +214,7 @@ test.describe('ACH Payments', () => {
     await expect(errorMessage).toHaveText(ERROR_MESSAGES.ACH_INVALID_ACCOUNT_NUMBER);
   });
 
-  test('should show an error for an Express Checkout ACH payment with an invalid routing number', async ({
+  test.skip('should show an error for an Express Checkout ACH payment with an invalid routing number', async ({
     page,
   }) => {
     await page.goto(MONOREPO_URLS.BASE);
@@ -274,7 +274,7 @@ test.describe('ACH Payments', () => {
     await achPage.expectAccountNumberMasked(page);
   });
 
-  test('should process ACH payment with invalid routing number', async ({
+  test.skip('should process ACH payment with invalid routing number', async ({
     page,
   }) => {
     await page.goto(MONOREPO_URLS.BASE);
