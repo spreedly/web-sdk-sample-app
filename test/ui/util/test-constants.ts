@@ -197,9 +197,9 @@ export const SELECTORS = {
   APPLE_PAY_FLOW_CARD: '[data-flow="apple-pay"]',
   APPLE_PAY_PRODUCT_ADD: '.product-card [data-delta="1"]',
   APPLE_PAY_PROCEED: '#proceed',
-  APPLE_PAY_BUTTON_CONTAINER: '#apple-pay-button-container',
   APPLE_PAY_EC_CONTAINER: '#ec-container',
   APPLE_PAY_EVENT_LOG: '#event-log',
+  APPLE_PAY_STATUS_MESSAGE: '#status-message',
   // Apple's web component. Its content is in an open shadow root, which Playwright locators pierce.
   APPLE_PAY_BUTTON: '#apple-pay-button-container apple-pay-button',
   APPLE_PAY_BUTTON_INNER: 'button.apple-pay-btn',
@@ -438,10 +438,9 @@ export const TEST_DATA = {
       },
     },
   },
-  // Apple Pay button. The local SDK dev servers the Apple Pay page loads from (Apple Pay isn't on
-  // the CDN yet), and the product the start page needs before it opens the Apple Pay page.
-  APPLE_PAY_LOCAL_SDK_URL: 'http://localhost:5000/index.js',
-  APPLE_PAY_LOCAL_EXPRESS_CHECKOUT_SDK_URL: 'http://localhost:5173/express-checkout.js',
+  // Apple Pay button. What the Apple Pay page says when the SDK build it loaded (the CDN's rc channel
+  // by default) has no SpreedlyApplePay yet. The button tests skip on it.
+  APPLE_PAY_NO_BUILD_MESSAGE: 'has no SpreedlyApplePay',
   APPLE_PAY_LOCALE_FRENCH: 'fr-FR',
   // Where the Express Checkout card form (the staging SDK build, from core-test) sends the card when
   // the shopper pays. A local SDK dev build tokenizes through the sample app instead.

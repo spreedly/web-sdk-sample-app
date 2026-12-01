@@ -6,49 +6,27 @@ type ButtonColour = (typeof TEST_DATA.APPLE_PAY_BUTTON_COLOURS)[number];
 type ButtonSize = typeof TEST_DATA.APPLE_PAY_BUTTON_SIZE;
 type BoxSizing = 'content-box' | 'border-box';
 
-// Everything on the two SDK dev servers: the scripts, and the pages the SDK puts in its iframes
-// (Express Checkout's card form comes from :5173).
-const LOCAL_SDK_PATTERNS = ['http://localhost:5000/**', 'http://localhost:5173/**'];
-
 // Apple's button text, as the shopper reads it: "<words> Apple Pay", or just "Apple Pay" for `plain`.
 const accessibleName = (words: string): string => (words ? `${words} Apple Pay` : 'Apple Pay');
 
 export const applePayPage = {
   /**
-   * Apple Pay isn't on the CDN yet, so the page loads the SDK from the dev servers on this computer
-   * (`npm run dev` in checkout-web-sdk). Resolves false when they aren't running.
+   * Whether the SDK build the Apple Pay page loaded (the CDN's rc channel, by default) has Apple Pay.
+   * Call it once the page has loaded: it waits for either the button or the page's "this build has no
+   * SpreedlyApplePay yet" message. A page that shows neither (the script never loaded, say) times out,
+   * so that fails the test instead of skipping it.
    */
-  isLocalSdkRunning: async (request: APIRequestContext): Promise<boolean> => {
-    try {
-      const response = await request.get(TEST_DATA.APPLE_PAY_LOCAL_SDK_URL, { timeout: 3000 });
-      return response.ok();
-    } catch {
-      return false;
-    }
-  },
-
-  /**
-   * Serves the local SDK (scripts and iframe pages) from the test process. Apple Pay only runs on an
-   * https page, and Chrome blocks a public https page from loading anything from http://localhost
-   * (Local Network Access), so the browser never asks localhost: Playwright fetches the file and
-   * hands it over.
-   */
-  routeLocalSdk: async (page: Page) => {
-    for (const pattern of LOCAL_SDK_PATTERNS) {
-      await page.route(pattern, async route => {
-        const response = await route.fetch();
-        await route.fulfill({
-          response,
-          headers: { ...response.headers(), 'access-control-allow-origin': '*' },
-        });
-      });
-    }
+  hasApplePayBuild: async (page: Page): Promise<boolean> => {
+    const noBuild = page.locator(SELECTORS.APPLE_PAY_STATUS_MESSAGE, {
+      hasText: TEST_DATA.APPLE_PAY_NO_BUILD_MESSAGE,
+    });
+    await expect(applePayPage.getButton(page).or(noBuild)).toBeVisible({ timeout: 20000 });
+    return !(await noBuild.isVisible());
   },
 
   /**
    * Whether this app serves the staging SDK (core-test): the server rewrites the SDK host in
-   * shared/utils.js from SDK_BASE_URL. Only the staging SDK's card form tokenizes at core-test, and
-   * only its `rc` build has Apple Pay.
+   * shared/utils.js from SDK_BASE_URL. Only the staging SDK's card form tokenizes at core-test.
    */
   servesCoreTestSdk: async (request: APIRequestContext): Promise<boolean> => {
     try {
@@ -57,29 +35,6 @@ export const applePayPage = {
     } catch {
       return false;
     }
-  },
-
-  /**
-   * The page loads a pinned SDK version (1.9.0), which has no Apple Pay: only the `rc` build does.
-   * Serves `rc` from the same host in place of whichever version the page asks for.
-   */
-  routeRcSdk: async (page: Page) => {
-    await page.route(/\/checkout\/(elements|sdk)\/\d+\.\d+\.\d+\/(express-checkout|index)\.js$/, async route => {
-      const url = new URL(route.request().url());
-      url.pathname = url.pathname.replace(/\/\d+\.\d+\.\d+\//, '/rc/');
-      await route.fulfill({ response: await route.fetch({ url: url.toString() }) });
-    });
-  },
-
-  /**
-   * Reloads the Apple Pay page with `sdk-source=cdn`, so it loads the SDK from the CDN and not from
-   * the dev servers on this computer. Keeps the rest of the address (the SDK bundle, the amount).
-   */
-  useCdnSdk: async (page: Page) => {
-    await expect(page).toHaveURL(/apple-pay-local-sdk/);
-    const url = new URL(page.url());
-    url.searchParams.set('sdk-source', 'cdn');
-    await page.goto(url.toString());
   },
 
   /** The Apple Pay start page needs a product in the cart before it opens the Apple Pay page. */

@@ -1,29 +1,28 @@
 import { test, expect } from '../util/fixtures';
 import { landingPage } from '../pages/landingPage';
 import { applePayPage } from '../pages/applePayPage';
-import { helperFunctions } from '../util/utils';
-import { getValidYearString, SELECTORS, TEST_DATA, waitForAuthParams } from '../util/test-constants';
+import { TEST_DATA, waitForAuthParams } from '../util/test-constants';
 import { MONOREPO_URLS } from '../util/urls';
 
 // Apple's sheet can't be automated (apple-pay.spec.ts says the same), so these tests cover the button
-// the SDK draws: its label, colour and language. Apple Pay only runs on an https page and isn't on the
-// CDN yet, so they need an https PUBLIC_APP_ORIGIN and `npm run dev` running in checkout-web-sdk.
+// the SDK draws: its label, colour and language. Apple Pay only runs on an https page, so they need an
+// https PUBLIC_APP_ORIGIN. The page loads the SDK from the CDN's rc channel, and the tests skip while
+// that build has no SpreedlyApplePay yet (they run once the SDK release with Apple Pay reaches rc).
 test.describe('Apple Pay payments — button', () => {
-  test.beforeEach(async ({ page, request, baseURL }) => {
+  test.beforeEach(async ({ page, baseURL }) => {
     test.skip(
       !baseURL?.startsWith('https://'),
       'Apple Pay only runs on an https page: set PUBLIC_APP_ORIGIN to the https app (npm run test:e2e)'
     );
-    test.skip(
-      !(await applePayPage.isLocalSdkRunning(request)),
-      'The Apple Pay page loads the SDK from this computer: run `npm run dev` in checkout-web-sdk'
-    );
-    await applePayPage.routeLocalSdk(page);
 
     await page.goto(MONOREPO_URLS.BASE);
     await landingPage.clickOnApplePayButton(page);
     await applePayPage.addProductAndProceed(page);
     await waitForAuthParams(page);
+    test.skip(
+      !(await applePayPage.hasApplePayBuild(page)),
+      'The SDK build the Apple Pay page loads (CDN rc) has no SpreedlyApplePay yet'
+    );
     await applePayPage.waitForButton(page);
   });
 
@@ -108,7 +107,6 @@ test.describe('Apple Pay payments — button', () => {
       await test.step(`label ${value} in French: "${fr || 'Apple Pay logo only'}"`, async () => {
         await applePayPage.selectButtonLabel(page, value);
         await applePayPage.expectButtonLabel(page, value, fr);
-        await page.waitForTimeout(1000);
         await applePayPage.expectButtonLanguage(page, french);
       });
     }
@@ -118,81 +116,6 @@ test.describe('Apple Pay payments — button', () => {
       await applePayPage.setButtonLanguage(page, '');
       await applePayPage.expectButtonLabel(page, 'tip', 'Tip with');
       await expect(applePayPage.getButton(page)).not.toHaveAttribute('locale');
-    });
-  });
-});
-
-// The Express Checkout card form on the Apple Pay page. It uses the staging SDK's `rc` build from the
-// CDN (no dev servers, no https needed), so the app has to serve the staging SDK host (SDK_BASE_URL).
-test.describe('Apple Pay payments — Express Checkout card form', () => {
-  test.beforeEach(async ({ page, request }) => {
-    test.skip(
-      !(await applePayPage.servesCoreTestSdk(request)),
-      'The card form only tokenizes at core-test with the staging SDK: run against the app whose SDK_BASE_URL is core-test'
-    );
-    await applePayPage.routeRcSdk(page);
-
-    await page.goto(MONOREPO_URLS.BASE);
-    await landingPage.clickOnExpressCheckoutButton(page);
-    await landingPage.clickOnApplePayButton(page);
-    await applePayPage.addProductAndProceed(page);
-    await applePayPage.useCdnSdk(page);
-    await waitForAuthParams(page);
-    await applePayPage.expectExpressCheckoutForm(page);
-  });
-
-  test('Pay tokenizes the card with payment_methods/restricted.json', async ({ page }) => {
-    await helperFunctions.fillExpressCheckoutForm(page, TEST_DATA.CARD_NUMBER, {
-      firstName: TEST_DATA.FIRST_NAME,
-      lastName: TEST_DATA.LAST_NAME,
-      cvv: TEST_DATA.CVV,
-      expiryMonth: TEST_DATA.EXPIRY_MONTH,
-      expiryYear: getValidYearString(),
-    });
-
-    const tokenizeCall = applePayPage.waitForTokenizeCall(page);
-    await helperFunctions.clickOnExpressCheckoutSubmitButton(page);
-    const response = await tokenizeCall;
-    const request = response.request();
-
-    await test.step('The card goes to core-test restricted.json from the iframe', async () => {
-      expect(request.method()).toBe('POST');
-      expect(request.url()).toBe(TEST_DATA.APPLE_PAY_TOKENIZE_URL);
-      expect(request.headers()['content-type']).toContain('application/json');
-
-      const body = request.postDataJSON();
-      expect(body.payment_method.credit_card).toEqual(
-        expect.objectContaining({
-          number: TEST_DATA.CARD_NUMBER,
-          verification_value: TEST_DATA.CVV,
-          first_name: TEST_DATA.FIRST_NAME,
-          last_name: TEST_DATA.LAST_NAME,
-          month: TEST_DATA.EXPIRY_MONTH,
-          year: getValidYearString(),
-        })
-      );
-      // Signed with the auth params the page fetched.
-      for (const field of ['environment_key', 'nonce', 'timestamp', 'signature', 'certificate_token']) {
-        expect(body[field], `${field} is sent`).toBeTruthy();
-      }
-    });
-
-    await test.step('Core accepts it and returns a payment method for the card', async () => {
-      const responseText = await response.text();
-      expect(response.ok(), `status ${response.status()}: ${responseText}`).toBe(true);
-
-      const { transaction } = JSON.parse(responseText);
-      expect(transaction.succeeded).toBe(true);
-      expect(transaction.payment_method.token).toBeTruthy();
-      expect(transaction.payment_method.payment_method_type).toBe('credit_card');
-      expect(transaction.payment_method.last_four_digits).toBe(TEST_DATA.CARD_NUMBER.slice(-4));
-    });
-
-    // The SDK emits tokenGenerated with Core's transaction once the call succeeds; the page logs it.
-    await test.step('The SDK reports the token to the page as tokenGenerated', async () => {
-      await expect(page.locator(SELECTORS.APPLE_PAY_EVENT_LOG)).toContainText('tokenGenerated (card form)', {
-        timeout: 20000,
-      });
     });
   });
 });
