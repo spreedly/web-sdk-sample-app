@@ -705,8 +705,9 @@ function updateTotal() {
     log('the pop-up opens with the new total');
     return;
   }
-  const update = openingAmounts();
   try {
+    // Inside the try: a subtotal over the demo's limit throws, and the page shows why.
+    const update = openingAmounts();
     if (applePay) {
       applePay.setTotal(update);
     } else if (expressCheckout) {
@@ -714,6 +715,8 @@ function updateTotal() {
     }
     nextTapTotal = update.total.amount;
     log('total updated for the next tap', update.total);
+    const shown = SpreedlyUtils.formatCurrency(Number(nextTapTotal), currency());
+    setStatus(`Total updated to ${shown}. The next tap opens with it.`, 'success');
   } catch (error) {
     setStatus(`Invalid total: ${error.message}`, 'error');
   }
