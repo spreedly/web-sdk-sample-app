@@ -42,6 +42,11 @@ export const landingPage = {
         await expect(offsitePaymentsButton).toBeVisible();
         await offsitePaymentsButton.click();
 },
+    clickOnAfterpayButton: async (page: Page) => {
+        const afterpayButton = page.locator(SELECTORS.AFTERPAY_BUTTON);
+        await expect(afterpayButton).toBeVisible();
+        await afterpayButton.click();
+},
     clickOnACHPaymentsButton: async (page: Page) => {
         const achPaymentsButton = await showFlowCard(page, SELECTORS.ACH_PAYMENTS_BUTTON);
         await expect(achPaymentsButton).toBeVisible();
