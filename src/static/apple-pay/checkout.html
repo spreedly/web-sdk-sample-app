@@ -4,22 +4,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Apple Pay end to end | Spreedly Web SDK Demo</title>
+  <title>Apple Pay checkout | Spreedly Web SDK Demo</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link
     href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="../shared/styles.css">
-  <!-- Apple's JS SDK, loaded in <head> as Apple requires for non-Safari browsers. ?debug=1&skipAppleScript=1
-       leaves it out to demo API_NOT_LOADED. -->
-  <script>
-    if (!new URLSearchParams(window.location.search).has('skipAppleScript')) {
-      document.write(
-        '<script crossorigin src="https://applepay.cdn-apple.com/jsapi/1.latest/apple-pay-sdk.js"><\/script>'
-      );
-    }
-  </script>
+  <!-- Apple's JS SDK, loaded in <head> as Apple requires for non-Safari browsers. -->
+  <script crossorigin src="https://applepay.cdn-apple.com/jsapi/1.latest/apple-pay-sdk.js"></script>
   <style>
     .section-title {
       color: var(--color-gray-700);
@@ -66,13 +59,6 @@
       width: 100%;
     }
 
-    .debug-panel {
-      border: 1px dashed var(--color-warning, #b45309);
-      border-radius: 8px;
-      margin-top: 1.5rem;
-      padding: 1rem;
-    }
-
     .event-log {
       background: var(--color-gray-900, #111);
       border-radius: 8px;
@@ -102,7 +88,7 @@
       border-color: var(--color-error);
     }
 
-    /* SDK config panel: one group per SpreedlyApplePay option, as on the PayPal page */
+    /* SDK config panel: one group per SpreedlyApplePay option */
     .cfg-heading {
       border-top: 1px solid var(--color-gray-200);
       color: var(--color-gray-500);
@@ -150,7 +136,7 @@
   </style>
 </head>
 
-<body>
+<body data-banner-label="Demo." data-banner-text="Payments here go to Spreedly's Test gateway, so no real money moves, even with a real card in Apple Pay. Don't type a real card number on this page.">
   <div class="page-wrapper">
     <header class="header">
       <div class="container header-inner">
@@ -166,35 +152,31 @@
       <div class="container">
         <div class="tokenize-layout">
           <div class="tokenize-form">
-            <a href="../apple-pay/index.html" class="back-link" id="back-link">
+            <a href="./index.html" class="back-link" id="back-link">
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2"
                 stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
               </svg>
-              Back to Apple Pay
+              Back to products
             </a>
 
-            <h1 class="mb-2">Apple Pay end to end</h1>
-            <p class="mb-2" style="color: var(--color-gray-500);">
-              Pay with Apple Pay through <code id="sdk-surface">SpreedlyApplePay</code>. Test data only: run the
-              sheet with an Apple sandbox tester account.
-            </p>
-            <p class="cfg-hint mb-6">
-              SDK from <span id="sdk-source">the CDN (rc channel)</span>.
-              <a href="?sdk-source=local" id="sdk-source-toggle">Load from localhost</a>
+            <h1 class="mb-2">Apple Pay checkout</h1>
+            <p class="mb-6" style="color: var(--color-gray-500);">
+              Pay with Apple Pay through <code id="sdk-surface">SpreedlyApplePay</code>. Purchases go to Spreedly's
+              Test gateway, so no money moves.
             </p>
 
             <div class="card">
               <div class="amount-row">
                 <div class="form-group" style="margin-bottom: 0;">
                   <label class="form-label" for="amount"><strong>Subtotal (<span id="currency-label">USD</span>)</strong></label>
-                  <input type="text" id="amount" class="form-input" value="10.00">
+                  <input type="text" id="amount" class="form-input" value="1.00">
                 </div>
                 <button type="button" id="update-total" class="btn btn-secondary">Update total</button>
               </div>
               <p class="cfg-hint" style="margin-top: 0.4rem;">
                 <strong>Update total</strong> calls <code id="set-total-name">setTotal()</code>: the next tap opens with
-                the new amount, without redrawing the button.
+                the new amount, without redrawing the button. The demo charges at most $15.00.
               </p>
 
               <div id="apple-pay-button-container" class="apple-pay-button-wrap"></div>
@@ -213,36 +195,6 @@
               <div id="event-log" class="event-log"></div>
             </div>
 
-            <div id="debug-panel" class="debug-panel hidden">
-              <h3 class="section-title" style="margin-top: 0;">Debug switches</h3>
-              <p style="color: var(--color-gray-500); font-size: 0.8125rem;">
-                They only change this page's callbacks, in this browser.
-              </p>
-              <label class="checkbox-row"><input type="checkbox" data-debug="failValidation"> M8: merchant validation
-                fails</label>
-              <label class="checkbox-row"><input type="checkbox" data-debug="slowValidation"> M9: merchant validation
-                takes 25 s</label>
-              <label class="checkbox-row"><input type="checkbox" data-debug="failFirstAuth"> M10: the first
-                <code>getAuthDetails</code> fails</label>
-              <label class="checkbox-row"><input type="checkbox" data-debug="slowAuth"> M7: <code>getAuthDetails</code>
-                waits 8 s (close the sheet meanwhile)</label>
-              <label class="checkbox-row"><input type="checkbox" data-debug="declinePurchase"> M24: the purchase
-                declines once, with a message (<code>processPayment</code> mode)</label>
-              <label class="checkbox-row"><input type="checkbox" data-debug="addressUnserviceable"> M25: flag the
-                shipping address as unserviceable once (<code>processPayment</code> mode)</label>
-              <label class="checkbox-row"><input type="checkbox" data-debug="slowPurchase"> M26: the purchase takes 40 s, so
-                Apple closes the sheet at 30 s and <code>applePaySheetClosedEarly</code> fires
-                (<code>processPayment</code> mode)</label>
-              <label class="checkbox-row"><input type="checkbox" data-debug="failProcessPayment"> M40:
-                <code>processPayment</code> throws once, before charging (the sheet closes and
-                <code>PAYMENT_PROCESSING_FAILED</code> fires; <code>processPayment</code> mode)</label>
-              <button type="button" id="destroy-button" class="btn btn-secondary" style="margin-top: 0.5rem;">
-                M16: destroy now
-              </button>
-              <p style="color: var(--color-gray-500); font-size: 0.8125rem; margin-top: 0.75rem;">
-                M13: open this page with <code>&amp;skipAppleScript=1</code> to leave out Apple's script.
-              </p>
-            </div>
           </div>
 
           <div class="config-panel">
@@ -424,7 +376,8 @@
 
               <div class="cfg-group">
                 <div class="cfg-group-label">Card countries <code>supportedCountries</code></div>
-                <p class="cfg-hint">The sheet only offers cards issued in these countries. Comma-separated ISO codes.</p>
+                <p class="cfg-hint">The sheet only offers cards issued in these countries. Comma-separated ISO codes.
+                  Typing in the box selects List.</p>
                 <div class="cfg-options">
                   <label class="cfg-opt"><input type="radio" name="card-countries" value="" checked><span>Not sent</span><span class="why">any country</span></label>
                   <label class="cfg-opt"><input type="radio" name="card-countries" value="custom"><span>List</span></label>
@@ -563,12 +516,23 @@
                 </div>
               </div>
 
+              <div class="cfg-group">
+                <div class="cfg-group-label">Shipping rule <code>processPayment</code> <code>errors</code></div>
+                <p class="cfg-hint">Only when charging inside the sheet. The store ships to the US only:
+                  <code>processPayment</code> answers any other shipping address with Apple's
+                  <code>addressUnserviceable</code> error, without charging. The sheet stays open with the address
+                  flagged, so the shopper can pick another. On, the page also asks for the shipping address.</p>
+                <div class="cfg-options">
+                  <label class="cfg-opt"><input type="checkbox" name="us-shipping-only"><span>Ship to the US only</span><span class="why">default: off</span></label>
+                </div>
+              </div>
+
               <!-- Spreedly -->
               <div class="cfg-heading">Spreedly</div>
               <div class="cfg-group">
-                <div class="cfg-group-label">Sandbox card <code>testCardNumber</code></div>
-                <p class="cfg-hint">Spreedly stores this card number instead of the one in Apple's token, so the test
-                  gateway accepts it. Blank leaves it out.</p>
+                <div class="cfg-group-label">Test card number <code>testCardNumber</code></div>
+                <p class="cfg-hint">Spreedly stores this test card number instead of the card in Apple's payment. To
+                  try a real card, empty the field: the demo charges on Spreedly's Test gateway, so no money moves.</p>
                 <div class="cfg-options">
                   <label class="cfg-opt"><input type="text" class="wide" name="test-card" value="4111111111111111" autocomplete="off"></label>
                 </div>
@@ -591,8 +555,8 @@
                 <li><code>onValidateMerchant</code> calls this server's <code>/api/v1/apple-pay/validate</code>.</li>
                 <li><code>getAuthDetails</code> calls <code>/api/v1/auth/params</code> for every attempt.</li>
                 <li>The SDK turns Apple's token into a Spreedly payment method.</li>
-                <li>The page charges it with <code>/api/v1/simple-purchase</code> on the test gateway, for the total
-                  the sheet last showed.</li>
+                <li>The page charges it with <code>/api/v1/apple-pay/purchase</code> on the Test gateway, for the
+                  total the sheet showed. The server refuses more than $15.00.</li>
               </ol>
             </div>
           </div>
@@ -611,6 +575,7 @@
   </div>
 
   <script src="../shared/utils.js"></script>
+  <script src="./products.js"></script>
   <script src="./apple-pay.js"></script>
 </body>
 

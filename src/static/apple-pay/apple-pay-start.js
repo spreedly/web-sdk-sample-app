@@ -1,33 +1,20 @@
 /**
- * Apple Pay start page: pick some products, then Proceed opens the Apple Pay page
- * (../apple-pay-local-sdk/, where the SDK draws the button and runs the sheet) with the cart total.
+ * Apple Pay product page: pick some products, then Proceed opens checkout.html with the cart.
+ * The checkout page prices the cart itself from products.js.
  *
  * The ?sdk= bundle chosen on the landing page is passed on unchanged.
  */
 
-// Synthetic products, as in the Purchase flow.
-const PRODUCTS = [
-  { id: 'prod_1', name: 'Wireless Headphones', description: 'Premium noise-canceling headphones', price: 149.99, emoji: '🎧' },
-  { id: 'prod_2', name: 'Smart Watch', description: 'Fitness tracker with heart rate monitor', price: 299.99, emoji: '⌚' },
-  { id: 'prod_3', name: 'Laptop Stand', description: 'Ergonomic aluminum stand', price: 79.99, emoji: '💻' },
-];
+const { PRODUCTS, MAX_QUANTITY, findProduct, totalCents, toParam } = window.ApplePayDemoProducts;
 
-const APPLE_PAY_PAGE = '../apple-pay-local-sdk/index.html';
+const APPLE_PAY_PAGE = './checkout.html';
 
 const sdkType = SpreedlyUtils.getSDKType();
 const cart = {}; // { productId: quantity }
 
 const $ = id => document.getElementById(id);
 
-/** Total in cents, so adding prices can't drift. */
-const cartTotalCents = () =>
-  Object.entries(cart).reduce((total, [id, qty]) => {
-    const product = PRODUCTS.find(p => p.id === id);
-    return total + Math.round(product.price * 100) * qty;
-  }, 0);
-
-/** Apple's amount format: digits with exactly two decimals, e.g. '529.97'. */
-const cartTotalAmount = () => (cartTotalCents() / 100).toFixed(2);
+const cartTotalCents = () => totalCents(cart);
 
 function renderProducts() {
   const grid = $('products-grid');
@@ -51,8 +38,8 @@ function renderProducts() {
       card.querySelector('.product-description').textContent = product.description;
       card.querySelector('.product-price').textContent = SpreedlyUtils.formatCurrency(product.price);
       card.querySelector('.quantity-value').textContent = String(qty);
-      const minus = card.querySelector('[data-delta="-1"]');
-      minus.disabled = qty === 0;
+      card.querySelector('[data-delta="-1"]').disabled = qty === 0;
+      card.querySelector('[data-delta="1"]').disabled = qty >= MAX_QUANTITY;
       card.querySelectorAll('.quantity-btn').forEach(button =>
         button.addEventListener('click', () => updateQuantity(product.id, Number(button.dataset.delta)))
       );
@@ -62,7 +49,7 @@ function renderProducts() {
 }
 
 function updateQuantity(productId, delta) {
-  const qty = Math.max(0, (cart[productId] || 0) + delta);
+  const qty = Math.min(MAX_QUANTITY, Math.max(0, (cart[productId] || 0) + delta));
   if (qty === 0) {
     delete cart[productId];
   } else {
@@ -78,7 +65,7 @@ function updateSummary() {
   if (hasItems) {
     $('cart-items').replaceChildren(
       ...Object.entries(cart).map(([id, qty]) => {
-        const product = PRODUCTS.find(p => p.id === id);
+        const product = findProduct(id);
         const row = document.createElement('div');
         row.className = 'order-item';
         row.innerHTML =
@@ -108,11 +95,7 @@ function proceed() {
   if (!Object.keys(cart).length) {
     return;
   }
-  const params = new URLSearchParams({ sdk: sdkType, amount: cartTotalAmount() });
-  // Keeps the SDK source the payment page was using (?sdk-source=local), when it's that.
-  if (new URLSearchParams(window.location.search).get('sdk-source') === 'local') {
-    params.set('sdk-source', 'local');
-  }
+  const params = new URLSearchParams({ sdk: sdkType, cart: toParam(cart) });
   window.location.href = `${APPLE_PAY_PAGE}?${params}`;
 }
 
