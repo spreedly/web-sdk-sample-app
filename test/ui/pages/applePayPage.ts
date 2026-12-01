@@ -57,8 +57,21 @@ export const applePayPage = {
       { timeout: 30000 }
     ),
 
+  /**
+   * Opens the page's Button settings (label, colour, language, size and, in Express Checkout, where the
+   * form opens). The sections start closed, and Playwright can't use a field inside a closed one.
+   */
+  openButtonSettings: async (page: Page) => {
+    const section = page.locator(SELECTORS.APPLE_PAY_BUTTON_SECTION);
+    if (!(await section.evaluate(details => (details as HTMLDetailsElement).open))) {
+      await section.locator('summary').click();
+    }
+    await expect(section).toHaveJSProperty('open', true);
+  },
+
   /** Picks where the Express Checkout card form opens. The page redraws it. */
   selectFormPlacement: async (page: Page, placement: FormPlacement) => {
+    await applePayPage.openButtonSettings(page);
     await page.locator(SELECTORS.APPLE_PAY_PLACEMENT_RADIO(placement)).check();
   },
 

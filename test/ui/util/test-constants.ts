@@ -201,6 +201,9 @@ export const SELECTORS = {
   APPLE_PAY_EVENT_LOG: '#event-log',
   APPLE_PAY_STATUS_MESSAGE: '#status-message',
   // Express Checkout: where the card form opens ("In the page" is `embedded`, "In a pop-up" is `dialog`).
+  // The settings sections are <details>, closed until opened. The Button one holds the label, colour,
+  // language and size fields, and (Express Checkout) where the form opens.
+  APPLE_PAY_BUTTON_SECTION: 'details.cfg-section:has(input[name="button-type"])',
   APPLE_PAY_PLACEMENT_RADIO: (placement: string) => `input[name="ec-placement"][value="${placement}"]`,
   APPLE_PAY_OPEN_CHECKOUT: '#open-checkout',
   // Apple's web component. Its content is in an open shadow root, which Playwright locators pierce.

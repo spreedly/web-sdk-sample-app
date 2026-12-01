@@ -26,6 +26,7 @@ test.describe('Apple Pay payments — button', () => {
       'The SDK build the Apple Pay page loads (CDN rc) has no SpreedlyApplePay yet'
     );
     await applePayPage.waitForButton(page);
+    await applePayPage.openButtonSettings(page);
   });
 
   test('Button label: each label changes the text on the Apple Pay button', async ({ page }) => {
