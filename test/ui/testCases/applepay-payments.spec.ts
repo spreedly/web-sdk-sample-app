@@ -1,7 +1,9 @@
+import { type Page } from '@playwright/test';
 import { test, expect } from '../util/fixtures';
 import { landingPage } from '../pages/landingPage';
 import { applePayPage } from '../pages/applePayPage';
-import { TEST_DATA, waitForAuthParams } from '../util/test-constants';
+import { helperFunctions } from '../util/utils';
+import { getValidYearString, SELECTORS, TEST_DATA, waitForAuthParams } from '../util/test-constants';
 import { MONOREPO_URLS } from '../util/urls';
 
 // Apple's sheet can't be automated (apple-pay.spec.ts says the same), so these tests cover the button
@@ -117,5 +119,89 @@ test.describe('Apple Pay payments — button', () => {
       await applePayPage.expectButtonLabel(page, 'tip', 'Tip with');
       await expect(applePayPage.getButton(page)).not.toHaveAttribute('locale');
     });
+  });
+});
+
+test.describe('Apple Pay payments — Express Checkout card form', () => {
+  test.beforeEach(async ({ page, baseURL }) => {
+    test.skip(
+      !baseURL?.startsWith('https://'),
+      'Apple Pay only runs on an https page: set PUBLIC_APP_ORIGIN to the https app (npm run test:e2e)'
+    );
+
+    await page.goto(MONOREPO_URLS.BASE);
+    await landingPage.clickOnExpressCheckoutButton(page);
+    await landingPage.clickOnApplePayButton(page);
+    await applePayPage.addProductAndProceed(page);
+    await waitForAuthParams(page);
+  });
+
+  // The form is open: fill it, click Pay, and check the call to core-test and what the SDK reports.
+  const payAndValidate = async (page: Page) => {
+    await helperFunctions.fillExpressCheckoutForm(page, TEST_DATA.CARD_NUMBER, {
+      firstName: TEST_DATA.FIRST_NAME,
+      lastName: TEST_DATA.LAST_NAME,
+      cvv: TEST_DATA.CVV,
+      expiryMonth: TEST_DATA.EXPIRY_MONTH,
+      expiryYear: getValidYearString(),
+    });
+
+    const tokenizeCall = applePayPage.waitForTokenizeCall(page);
+    await helperFunctions.clickOnExpressCheckoutSubmitButton(page);
+    const response = await tokenizeCall;
+    const request = response.request();
+
+    await test.step('The card goes to core-test restricted.json from the iframe', async () => {
+      expect(request.method()).toBe('POST');
+      expect(request.url()).toBe(TEST_DATA.APPLE_PAY_TOKENIZE_URL);
+      expect(request.headers()['content-type']).toContain('application/json');
+
+      const body = request.postDataJSON();
+      expect(body.payment_method.credit_card).toEqual(
+        expect.objectContaining({
+          number: TEST_DATA.CARD_NUMBER,
+          verification_value: TEST_DATA.CVV,
+          first_name: TEST_DATA.FIRST_NAME,
+          last_name: TEST_DATA.LAST_NAME,
+          month: TEST_DATA.EXPIRY_MONTH,
+          year: getValidYearString(),
+        })
+      );
+      // Signed with the auth params the page fetched.
+      for (const field of ['environment_key', 'nonce', 'timestamp', 'signature', 'certificate_token']) {
+        expect(body[field], `${field} is sent`).toBeTruthy();
+      }
+    });
+
+    await test.step('Core accepts it and returns a payment method for the card', async () => {
+      const responseText = await response.text();
+      expect(response.ok(), `status ${response.status()}: ${responseText}`).toBe(true);
+
+      const { transaction } = JSON.parse(responseText);
+      expect(transaction.succeeded).toBe(true);
+      expect(transaction.payment_method.token).toBeTruthy();
+      expect(transaction.payment_method.payment_method_type).toBe('credit_card');
+      expect(transaction.payment_method.last_four_digits).toBe(TEST_DATA.CARD_NUMBER.slice(-4));
+    });
+
+    // The SDK emits tokenGenerated with Core's transaction once the call succeeds; the page logs it.
+    await test.step('The SDK reports the token to the page as tokenGenerated', async () => {
+      await expect(page.locator(SELECTORS.APPLE_PAY_EVENT_LOG)).toContainText('tokenGenerated (card form)', {
+        timeout: 20000,
+      });
+    });
+  };
+
+  test('Pay tokenizes the card with payment_methods/restricted.json (form in the page)', async ({ page }) => {
+    await applePayPage.selectFormPlacement(page, 'embedded');
+    await applePayPage.expectExpressCheckoutForm(page, 'embedded');
+    await payAndValidate(page);
+  });
+
+  test('Pay tokenizes the card with payment_methods/restricted.json (form in a pop-up)', async ({ page }) => {
+    await applePayPage.selectFormPlacement(page, 'dialog');
+    await applePayPage.openCheckoutDialog(page);
+    await applePayPage.expectExpressCheckoutForm(page, 'dialog');
+    await payAndValidate(page);
   });
 });
