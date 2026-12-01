@@ -1,6 +1,7 @@
 import { test, expect } from "../util/fixtures";
 import { MONOREPO_URLS } from "../util/urls";
 import { showFlowCard } from "../pages/landingPage";
+import { applePayPage } from "../pages/applePayPage";
 
 // Server checks for Apple Pay and a smoke test of the Apple Pay demo pages. They run against any
 // deployment, with or without the APPLE_PAY_* settings. Apple's sheet can't be automated, so
@@ -172,7 +173,9 @@ test.describe("Apple Pay demo", () => {
     });
 
     await page.goto(`${MONOREPO_URLS.APPLE_PAY_CHECKOUT}?sdk=hosted-fields`);
+    await applePayPage.openSettingsSection(page, "charge-mode");
     await page.locator('input[name="charge-mode"][value="process-payment"]').check();
+    await applePayPage.openSettingsSection(page, "us-shipping-only");
     await page.locator('input[name="us-shipping-only"]').check();
     await expect
       .poll(() => page.evaluate(() => (window as any).lastApplePayConfig?.requiredShippingContactFields))
