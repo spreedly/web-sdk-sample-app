@@ -10,20 +10,61 @@ decrypt it, and the SDK passes it to Spreedly without opening it.
 
 Every method, option, event and error code is listed in the [API reference](./API_REFERENCE.md).
 
+## Contents
+
+- [What you'll need](#what-youll-need)
+- [How the pieces fit](#how-the-pieces-fit)
+- [Step-by-step integration](#step-by-step-integration)
+- [1. Set up Apple Pay with Apple and Spreedly](#1-set-up-apple-pay-with-apple-and-spreedly)
+  - [1.1 Create a Merchant ID](#11-create-a-merchant-id)
+  - [1.2 Create the Payment Processing Certificate through Spreedly](#12-create-the-payment-processing-certificate-through-spreedly)
+  - [1.3 Create the Merchant Identity Certificate](#13-create-the-merchant-identity-certificate)
+  - [1.4 Register and verify your domains](#14-register-and-verify-your-domains)
+- [2. Add the two server endpoints](#2-add-the-two-server-endpoints)
+  - [2.1 Merchant validation](#21-merchant-validation)
+  - [2.2 Auth details](#22-auth-details)
+- [3. Add Apple Pay to your page](#3-add-apple-pay-to-your-page)
+  - [3.1 Load the scripts](#31-load-the-scripts)
+  - [3.2 Add a container for the button](#32-add-a-container-for-the-button)
+  - [3.3 Create the instance and listen for events](#33-create-the-instance-and-listen-for-events)
+  - [3.4 Mount the button](#34-mount-the-button)
+  - [3.5 Keep the total current](#35-keep-the-total-current)
+  - [3.6 Charge from your server](#36-charge-from-your-server)
+- [4. Optional: charge while the sheet is open](#4-optional-charge-while-the-sheet-is-open)
+  - [Apple's 30-second limit](#apples-30-second-limit)
+- [Apple Pay in Express Checkout](#apple-pay-in-express-checkout)
+  - [Apple Pay and Google Pay together in a dialog](#apple-pay-and-google-pay-together-in-a-dialog)
+- [Handling errors](#handling-errors)
+- [Debugging](#debugging)
+- [Showing the button](#showing-the-button)
+  - [Checking for a card in Wallet](#checking-for-a-card-in-wallet)
+- [Recurring payments](#recurring-payments)
+- [Testing](#testing)
+  - [Apple's sandbox and production](#apples-sandbox-and-production)
+  - [The gateway Spreedly charges](#the-gateway-spreedly-charges)
+- [Content Security Policy (CSP)](#content-security-policy-csp)
+- [Apple Pay inside an iframe](#apple-pay-inside-an-iframe)
+- [Keeping it working](#keeping-it-working)
+- [Limitations](#limitations)
+
 ## What you'll need
 
 - An **Apple Developer account**, with someone who has the Account Holder or Admin role. Only those
   roles can set up Apple Pay on the web.
 - **Signed Spreedly auth**, the same as the Hosted Fields card form uses: a Spreedly signing
   certificate with its token and private key (see Spreedly's
-  [security guide](https://developer.spreedly.com/docs/using-certificates-iframe-security)), and
+  [guide for secure tokenization](https://developer.spreedly.com/docs/tokenization#secure-tokenization)), and
   **secure tokenization turned on** for your Spreedly environment, in the Spreedly app under
-  **Security → Enhanced Security**. Until you turn it on, Spreedly doesn't check the signed auth
-  details. See Spreedly's
+  **Security → Enhanced Security**. See Spreedly's
   [Securing iFrame or Checkout SDK](https://developer.spreedly.com/docs/securing-iframe).
 - A **Spreedly gateway** that supports Apple Pay.
 - An **HTTPS website** on a domain you control. Apple only allows Apple Pay on pages served over
   HTTPS, and you have to prove to Apple that you control the domain.
+- A website that follows Apple's
+  [**Acceptable Use Guidelines for Apple Pay on the Web**](https://developer.apple.com/support/terms/apple-pay-acceptable-use-guidelines-for-websites/).
+  Apple doesn't allow Apple Pay for some kinds of goods, requires it to be shown at least as
+  prominently as any other third-party payment method on the same page, and can disable Apple Pay
+  on a site at any time.
 - **Two server endpoints** on your side: one that asks Apple for a merchant session, and one that
   signs Spreedly auth details. Both are described in [step 2](#2-add-the-two-server-endpoints).
 
@@ -60,6 +101,16 @@ A payment goes like this:
 
 ---
 
+## Step-by-step integration
+
+1. [Set up Apple Pay with Apple and Spreedly](#1-set-up-apple-pay-with-apple-and-spreedly): a
+   Merchant ID, two certificates and your domains.
+2. [Add the two server endpoints](#2-add-the-two-server-endpoints): merchant validation and auth
+   details.
+3. [Add Apple Pay to your page](#3-add-apple-pay-to-your-page): load the scripts, mount the button
+   and charge the token from your server.
+4. [Optional: charge while the sheet is open](#4-optional-charge-while-the-sheet-is-open).
+
 ## 1. Set up Apple Pay with Apple and Spreedly
 
 You do this once per Merchant ID, then again whenever a certificate is due for renewal. Apple's
@@ -68,18 +119,21 @@ portal is at [developer.apple.com/account](https://developer.apple.com/account),
 
 ### 1.1 Create a Merchant ID
 
-Go to **Identifiers**, click **+**, choose **Merchant IDs**, and register an identifier in
-reverse-domain form, for example `merchant.com.example`. A Merchant ID never expires, and most
-merchants use one for all environments, websites and apps. Your certificates only work with the
-Merchant ID they were created for.
+Go to **Identifiers**, click **+**, choose **Merchant IDs**, then enter a description and an
+identifier such as `merchant.com.example`, and register it. A Merchant ID never expires.
+
+Create a separate Merchant ID for each Spreedly environment you'll use, for example one for testing
+and one for production. Each Spreedly environment needs its own certificate (step 1.2), and a
+Merchant ID can have only one active certificate at a time.
 
 ### 1.2 Create the Payment Processing Certificate through Spreedly
 
-Apple encrypts every payment with this certificate's public key, and Spreedly decrypts it with the
-private key. Spreedly creates the key pair and keeps the private key, so you only carry the
-certificate signing request (CSR) to Apple and the signed certificate back. Spreedly's
+Spreedly creates this certificate's key pair and keeps the private key, which it uses to decrypt
+each payment. So get the certificate signing request (CSR) from Spreedly rather than making one
+yourself as Apple's instructions describe: Spreedly can't decrypt payments for a key it doesn't
+hold. Spreedly's
 [Apple Pay guide](https://developer.spreedly.com/docs/apple-pay#generate-certificate) covers the
-same certificates API.
+same steps.
 
 1. Ask Spreedly for a CSR. Use your server-side credentials (environment key and access secret):
 
@@ -99,53 +153,45 @@ same certificates API.
    a file such as `csr.pem`.
 
 2. In Apple's portal, open your Merchant ID and, under **Apple Pay Payment Processing
-   Certificate**, create a certificate. Apple may first ask you to accept an agreement. When the
-   portal asks whether payments are processed exclusively in mainland China, answer No: Spreedly's
-   CSR uses an ECC key, which Apple requires outside mainland China. Upload `csr.pem` and download
-   the signed certificate.
+   Certificate**, create a certificate. If the portal asks whether payments are processed
+   exclusively in mainland China, answer No. Upload `csr.pem` and download the signed certificate.
 
-3. Apple's download is usually in binary (DER) form, and Spreedly expects PEM text. A PEM file
-   starts with `-----BEGIN CERTIFICATE-----` (check with `head -1 apple_pay.cer`). If it doesn't,
-   convert it:
+3. Apple's download is usually a binary (DER) file, and Spreedly expects PEM text, so convert it:
 
    ```bash
    openssl x509 -inform der -in apple_pay.cer -out apple_pay.pem
    ```
 
-4. Upload the PEM to Spreedly, using the certificate token from step 1:
+4. Upload the signed certificate to Spreedly, using the certificate token from step 1. Inside
+   `<pem>`, paste the whole contents of `apple_pay.pem`, including the `BEGIN` and `END` lines:
 
    ```bash
    curl https://core.spreedly.com/v1/certificates/CERTIFICATE_TOKEN.xml \
      -u "$SPREEDLY_ENVIRONMENT_KEY:$SPREEDLY_ACCESS_SECRET" \
      -X PUT \
      -H 'Content-Type: application/xml' \
-     --data-binary @- <<EOF
-   <certificate>
-     <pem><![CDATA[$(cat apple_pay.pem)]]></pem>
-   </certificate>
-   EOF
+     -d '<certificate>
+           <pem><![CDATA[-----BEGIN CERTIFICATE-----
+   MIIE...
+   ...
+   -----END CERTIFICATE-----]]></pem>
+         </certificate>'
    ```
 
    The response shows the certificate in `pem`, which was empty before.
 
-5. Read the warning below, then go back to Apple's portal and **activate** the certificate.
+5. Go back to Apple's portal and **activate** the certificate.
 
-> **Before you activate.** A Merchant ID has only one active Payment Processing Certificate, and
-> activation can't be undone. If this Merchant ID already takes Apple Pay payments, for example in
-> an iOS app or through another payment provider, activating Spreedly's certificate stops those
-> payments from being decrypted. Use a separate Merchant ID for Spreedly, or move everything that
-> uses the Merchant ID to this certificate first.
+   > **Note:** A Merchant ID can have only one active Payment Processing Certificate, and
+   > activating a new one deactivates the old one. If this Merchant ID already takes Apple Pay
+   > payments, for example in an iOS app or through another payment provider, those payments will
+   > be encrypted for Spreedly's certificate, and the other provider won't be able to decrypt them.
+   > Use a separate Merchant ID for Spreedly, or move everything that uses this Merchant ID to
+   > Spreedly first.
 
-Apple doesn't switch every payment to the new key at once. For a while after activation, some
-payments are still encrypted with the previous certificate's key.
-
-#### Using more than one Spreedly environment
-
-Spreedly looks up the certificate in the environment that receives the payment, and a payment
-encrypted for a certificate that environment doesn't hold fails with
-`errors.apple_pay.certificate_not_found`. A certificate generated in one Spreedly environment is
-held by that environment, and a Merchant ID has only one active certificate. So use a separate
-Merchant ID for each Spreedly environment, for example one for testing and one for production.
+Apple doesn't start using a newly activated certificate straight away. When Spreedly activated its
+own certificate, it took about 1.5 hours. Until then, payments are still encrypted for the previous
+certificate, so wait before you test, and if a test payment fails at first, try again later.
 
 ### 1.3 Create the Merchant Identity Certificate
 
@@ -172,15 +218,11 @@ merchant session. It's needed only for Apple Pay on the web, and Apple requires 
 4. Store `merchant_identity.pem` and `merchant_identity.key` with your other server secrets. Never
    put the key in your web page or your repository.
 
-A Merchant ID can have up to three active Merchant Identity Certificates at once, so you can
-create and test a new one before you revoke the old one. Revoking a certificate that is still in
-use breaks Apple Pay at once.
-
 ### 1.4 Register and verify your domains
 
-Apple only shows the sheet on domains registered to your Merchant ID. Register every domain and
-subdomain that shows the button; Apple treats `www.example.com` and `example.com` as different
-domains.
+Apple only shows the sheet on domains registered to your Merchant ID. Register each domain and
+subdomain that shows the button, including both `example.com` and `www.example.com` if your site
+uses both.
 
 1. In Apple's portal, open your Merchant ID, go to **Merchant Domains**, click **Add Domain** and
    enter the domain without `https://`.
@@ -189,23 +231,12 @@ domains.
    Use exactly what the portal shows. If you're not sure, serve the same file at both paths.
 3. Click **Verify**.
 
-The file has to come back as `200 OK` over HTTPS, unchanged, with no redirect, login or
-TLS-terminating proxy in front of it. A downloaded file is valid for seven days, and downloading a
-new one invalidates the old one.
+The file has to come back as `200 OK` over HTTPS, unchanged, with no redirect or
+TLS-terminating proxy in front of it. A downloaded file is valid for seven days, and each new file
+invalidates the earlier ones.
 
-The verification lasts until your domain's SSL certificate expires. Apple re-checks the domain 30,
-15 and 7 days before that date, and the domain stays verified when the renewed SSL certificate is
-in place, the verification file and the domain's root page both return `200 OK`, and the new
-certificate has the same certificate chain as the old one. If you change certificate authority,
-verify the domain again with a new file.
-
-### 1.5 Check Apple's rules for your site
-
-Before going live, read Apple's
-[Acceptable Use Guidelines for Apple Pay on the Web](https://developer.apple.com/support/terms/apple-pay-acceptable-use-guidelines-for-websites/).
-Among other things, Apple requires a privacy statement on your site, requires Apple Pay to be
-offered with at least the same prominence as any other third-party payment method on the same page,
-and doesn't allow Apple Pay for some kinds of goods.
+The verification lasts until your domain's SSL certificate expires. See
+[Keeping it working](#keeping-it-working) for how it renews.
 
 ---
 
@@ -223,15 +254,12 @@ Apple's `onvalidatemerchant` event. Your page sends it to your server, and your 
    key;
 3. returns Apple's JSON response to the page unchanged.
 
-Apple lists its validation hosts on
-[Setting Up Your Server](https://developer.apple.com/documentation/applepayontheweb/setting-up-your-server)
-and asks you to allow only those: `apple-pay-gateway.apple.com` and
-`cn-apple-pay-gateway.apple.com` for production, and `apple-pay-gateway-cert.apple.com` and
-`cn-apple-pay-gateway-cert.apple.com` for sandbox testing only. Check that page for changes.
-
-Using the host from `validationURL` matters for testing. A device signed in to an Apple sandbox
-tester account must get its merchant session from Apple's sandbox, and any other device from
-production. `validationURL` already points to the right one.
+Apple says the URL can vary, so always use `validationURL`, and allow only Apple's validation
+hosts, listed on
+[Setting Up Your Server](https://developer.apple.com/documentation/applepayontheweb/setting-up-your-server):
+`apple-pay-gateway.apple.com` and `cn-apple-pay-gateway.apple.com` for production, and
+`apple-pay-gateway-cert.apple.com` and `cn-apple-pay-gateway-cert.apple.com` for sandbox testing
+only. Check that page for changes.
 
 The request body has four fields:
 
@@ -240,7 +268,7 @@ The request body has four fields:
 | `merchantIdentifier` | Your Merchant ID, for example `merchant.com.example`. It must be the Merchant ID your Merchant Identity Certificate belongs to. |
 | `displayName` | Your store's name, 64 characters or fewer. Keep it the same every time: no order numbers, no translations. |
 | `initiative` | `"web"` |
-| `initiativeContext` | The domain in the shopper's address bar, exactly, with subdomain but without `https://` or a path, for example `shop.example.com`. It must be a domain you verified in step 1.4. |
+| `initiativeContext` | The exact domain of the page hosting your checkout, without `https://` or a path, for example `shop.example.com`. It must be a domain you registered and verified in step 1.4. |
 
 An example in Node.js:
 
@@ -310,58 +338,36 @@ export function requestMerchantSession(validationURL) {
 Wire it to a route your page can call, for example `POST /api/apple-pay/validate` with
 `{ validationURL }` in the body, and return the session object as JSON.
 
-`initiativeContext` must match the page the shopper is on. If you show Apple Pay on more than one
-domain, choose the value on your server from your list of verified domains, for example by
-checking the request's `Host` header against that list. Don't pass through a domain the page sends
-without checking it.
+`initiativeContext` must exactly match the domain of the page hosting your checkout. If you show
+Apple Pay on more than one domain, choose the value on your server from your list of verified
+domains, for example by checking the request's `Host` header against that list.
 
 - A merchant session works once and expires five minutes after Apple creates it. Never cache or
   reuse one.
-- Treat the session as opaque: return it unchanged, as an object, and don't log it.
+- Treat the session as opaque: return it unchanged, as an object.
 - The SDK gives `onValidateMerchant` 20 seconds. If it hasn't resolved by then, the sheet closes
   and you get `MERCHANT_VALIDATION_TIMEOUT`, so keep your server's timeout below that.
-- Apple's most common answers when something is wrong: `400` when the body is empty or misses a
+- Apple's error answers include: `400` when the body is empty or misses a
   field, or `merchantIdentifier` doesn't match your certificate; `404` when the request didn't go to
   the exact `validationURL`; `417` when the Merchant ID isn't registered for Apple Pay or
   `initiativeContext` isn't a verified domain; and `500` when the body isn't valid JSON.
 
 ### 2.2 Auth details
 
-Apple Pay uses Spreedly's signed auth details, the same ones Spreedly's card fields use: `environment_key`,
-`certificate_token`, `nonce`, `timestamp` and `signature`. Your server signs `nonce + timestamp +
-certificate_token` with the private key of your own Spreedly signing certificate, as described in
-Spreedly's [security guide](https://developer.spreedly.com/docs/using-certificates-iframe-security).
-That signing certificate is a different one from the Apple Pay Payment Processing Certificate in
-step 1.2. In Node.js:
+Apple Pay uses the same signed Spreedly auth details as the Hosted Fields and Express Checkout card
+forms. Set up a server endpoint that returns them as described in Spreedly's
+[secure tokenization guide](https://developer.spreedly.com/docs/tokenization#secure-tokenization).
+The signing certificate it uses is your own, not the Apple Pay Payment Processing Certificate from
+step 1.2.
 
-```js
-import crypto from 'node:crypto';
+Your page's `getAuthDetails` must resolve with the five fields that endpoint returns:
+`environment_key`, `certificate_token`, `nonce`, `timestamp` and `signature`. The `environment_key`
+must be the same as the `environmentKey` in your Apple Pay config.
 
-// signingKey: your Spreedly signing certificate's private key (PEM), kept on the server.
-export function createAuthDetails({ environmentKey, certificateToken, signingKey }) {
-  const nonce = crypto.randomUUID();
-  const timestamp = String(Math.floor(Date.now() / 1000));
-  const signature = crypto
-    .sign('sha256', Buffer.from(nonce + timestamp + certificateToken), signingKey)
-    .toString('base64');
-  return {
-    environment_key: environmentKey,
-    certificate_token: certificateToken,
-    nonce,
-    timestamp,
-    signature,
-  };
-}
-```
-
-Serve it at a route such as `GET /api/spreedly/auth-params`. The page's `getAuthDetails` must
-resolve with these five fields.
-
-The SDK calls your `getAuthDetails` each time the shopper approves a payment, including a second
-approval in the same sheet after a failure. Return a new set every time. Spreedly accepts each
-nonce once, and a nonce is used up even when the request fails, so a reused set fails with
-`errors.replayed_tokenization_nonce`. A set is also only valid for 30 minutes after its
-`timestamp`.
+Apple Pay has no `updateAuthDetails()`. Instead, the SDK calls your `getAuthDetails` each time the
+shopper approves a payment, including a second approval in the same sheet after a failure. Make
+`getAuthDetails` fetch a new set from your server each time, rather than return one it fetched
+earlier.
 
 ---
 
@@ -396,8 +402,7 @@ script version 1.2.0 or later and an iPhone or iPad on iOS 18 or iPadOS 18 or la
 <div id="apple-pay-button"></div>
 ```
 
-The SDK puts Apple's `<apple-pay-button>` element inside this container. The container can't be
-inside a shadow root, because the SDK finds it with `document.getElementById`.
+The SDK puts Apple's `<apple-pay-button>` element inside this container.
 
 ### 3.3 Create the instance and listen for events
 
@@ -423,10 +428,11 @@ const applePay = new window.SpreedlyApplePay({
 });
 
 applePay.on('applePayTokenGenerated', ({ token }) => {
-  // Without processPayment: send the token to your server and charge it (step 3.6).
+  // Send the token to your server and charge it (step 3.6).
 });
 applePay.on('applePayUnavailable', ({ reason }) => {
-  // Apple Pay can't be offered here. Leave the other payment methods in place.
+  // No button was drawn and the container is empty. Hide anything you placed around it,
+  // such as a heading. The API reference lists each reason.
 });
 applePay.on('applePayError', ({ code, message }) => {
   // See "Handling errors" below.
@@ -452,7 +458,7 @@ payment processor which code to use. Amounts are strings with no decimals or exa
 ```js
 const { error } = await applePay.mount('apple-pay-button');
 if (error) {
-  // No button was drawn. Your other payment methods stay as they are.
+  // No button was drawn. You can check why the mount failed using error.
 }
 ```
 
@@ -481,8 +487,26 @@ open keeps the amount it opened with.
 
 ### 3.6 Charge from your server
 
-`applePayTokenGenerated` gives you a Spreedly payment method token. Your server charges it with
-your environment key and access secret:
+`applePayTokenGenerated` gives you a Spreedly payment method token. Send it to your server, and
+charge it there. In your page:
+
+```js
+applePay.on('applePayTokenGenerated', async ({ token }) => {
+  const response = await fetch('/api/orders/pay', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token }),
+  });
+  if (response.ok) {
+    // Show your order confirmation.
+  } else {
+    // Show that the payment failed, and offer Apple Pay or another payment method again.
+  }
+});
+```
+
+`/api/orders/pay` is a route on your server. It charges the token with your environment key and
+access secret, for your own order total rather than an amount sent from the page:
 
 ```
 POST https://core.spreedly.com/v1/gateways/{gateway_token}/purchase.json
@@ -496,6 +520,34 @@ POST https://core.spreedly.com/v1/gateways/{gateway_token}/purchase.json
     "currency_code": "USD"
   }
 }
+```
+
+In Node.js:
+
+```js
+const SPREEDLY_AUTH = Buffer.from(
+  `${process.env.SPREEDLY_ENVIRONMENT_KEY}:${process.env.SPREEDLY_ACCESS_SECRET}`
+).toString('base64');
+
+app.post('/api/orders/pay', async (req, res) => {
+  const order = await findOrder(req); // your own order lookup
+  const response = await fetch(
+    `https://core.spreedly.com/v1/gateways/${process.env.SPREEDLY_GATEWAY_TOKEN}/purchase.json`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Basic ${SPREEDLY_AUTH}` },
+      body: JSON.stringify({
+        transaction: {
+          payment_method_token: req.body.token,
+          amount: order.amountInCents,
+          currency_code: order.currency,
+        },
+      }),
+    }
+  );
+  const { transaction } = await response.json();
+  res.status(transaction?.succeeded ? 200 : 402).json({ succeeded: transaction?.succeeded === true });
+});
 ```
 
 `authorize.json` works the same way. `amount` is in the currency's smallest unit, as for cards
@@ -517,7 +569,13 @@ Without `processPayment`, the SDK tells Apple the payment succeeded as soon as S
 token, so the sheet shows a tick before you have charged anything. If your charge then fails, the
 shopper has already seen success.
 
-With `processPayment`, the SDK waits for your charge before it tells Apple the result:
+With `processPayment`, the SDK waits for your charge before it tells Apple the result.
+`processPayment` gets the same `{ token, … }` as `applePayTokenGenerated`. Charge the token, for
+example through the `/api/orders/pay` route from step 3.6, and resolve with one of:
+
+- `{ success: true }` when the charge succeeded;
+- `{ success: false, message?, errors? }` when it was declined. `message` is optional text for the
+  shopper, and `errors` is optional (see below).
 
 ```js
 const applePay = new window.SpreedlyApplePay({
@@ -534,31 +592,34 @@ const applePay = new window.SpreedlyApplePay({
 });
 ```
 
-- `{ success: true }`: the SDK tells Apple the payment succeeded and fires `applePayTokenGenerated`.
+- If you return `{ success: true }`, the SDK tells Apple the payment succeeded and fires `applePayTokenGenerated`.
   You have already charged by then, so don't charge again in your `applePayTokenGenerated` handler;
   use it to show your confirmation.
-- `{ success: false }`: the sheet stays open and you get `applePayError` with `PAYMENT_DECLINED`.
+- If you return `{ success: false }`, the sheet stays open and you get `applePayError` with `PAYMENT_DECLINED`.
   The shopper can pick another card and approve again. Each new approval gets fresh auth details, a
   new payment method and a new `processPayment` call.
-- A thrown error or a rejected promise: the SDK closes the sheet and fires `applePayError` with
+- If `processPayment` throws or rejects, the SDK closes the sheet and fires `applePayError` with
   `PAYMENT_PROCESSING_FAILED`. Your charge may or may not have gone through, so check your order
   before you charge again.
 
 You can also return `errors` to point the sheet at a field the shopper should fix, for example
 `{ success: false, errors: [{ code: 'billingContactInvalid', contactField: 'postalAddress' }] }`.
+The allowed `code` and `contactField` values are listed under
+[`processPayment`](./API_REFERENCE.md#processpayment) in the API reference. They're Apple's
+[`ApplePayError`](https://developer.apple.com/documentation/applepayontheweb/applepayerror) values.
 
 With `addressUnserviceable` on the shipping `postalAddress`, the sheet points at the address, and
 the shopper can change it and approve again.
 
-Apple's sheet doesn't show your `message`: it shows that the payment failed, or Apple's own "Try
-Again" in Mac Safari. `applePayError` carries the message, so show it on your page.
+In our testing, Apple's sheet didn't show your `message`: it showed that the payment failed, or
+Apple's own "Try Again" in Mac Safari. `applePayError` carries the message, so show it on your page.
 
 ### Apple's 30-second limit
 
 Apple gives the page 30 seconds from the moment the shopper approves. That time covers
 `getAuthDetails`, the call to Spreedly and `processPayment`. The SDK allows the first two up to 20
 seconds together, so a charge that takes longer than about 10 seconds is at risk. If the total goes
-over 30 seconds, Apple closes the sheet with an error. The SDK then fires `applePaySheetClosedEarly`, keeps
+over 30 seconds, Apple's sheet says the payment couldn't be completed. The SDK then fires `applePaySheetClosedEarly`, keeps
 waiting for `processPayment` for up to 120 seconds, and reports the real result:
 `applePayTokenGenerated` with `sheetClosedEarly: true`, or a final `applePayError`. Tell the shopper
 their payment is still being confirmed when you see `applePaySheetClosedEarly`: once the sheet has
@@ -623,7 +684,7 @@ sdk.setApplePayTotal({ total: { label: 'Example Shop', amount: '52.00' } });
 - An invalid `applePay` option doesn't stop the card form. Express Checkout leaves Apple Pay out
   and fires `applePayError` with `DEVELOPER_ERROR`, then `applePayUnavailable`.
 - In dialog mode, Express Checkout doesn't close its dialog after Apple Pay, whether the payment
-  succeeds or the shopper cancels. Call `close()` once you're done, for example after
+  succeeds or the shopper cancels. Call `sdk.close()` once you're done, for example after
   `applePayTokenGenerated`. After `applePayCancelled`, leaving the dialog open lets the shopper pay
   by card.
 - `applePay.metadata` is the only metadata on Apple Pay payment methods. `submitParams` applies to
@@ -663,7 +724,7 @@ or the shopper's contact details.
 
 | Code | What to do |
 |---|---|
-| `API_NOT_LOADED` | Check Apple's script tag and your Content Security Policy. |
+| `API_NOT_LOADED` | Check Apple's script tag and your Content Security Policy. `applePayUnavailable` fires just before it. |
 | `MOUNT_FAILED` | Check the container id. |
 | `SESSION_FAILED` | Check your configuration and `details`. |
 | `MERCHANT_VALIDATION_FAILED` | Check your validation endpoint and its logs. The sheet has closed. |
@@ -694,6 +755,86 @@ so there is nothing to charge, and the shopper starts again by tapping the butto
 [Apple's 30-second limit](#apples-30-second-limit)).
 
 The full list of events and payloads is in the [API reference](./API_REFERENCE.md).
+
+---
+
+## Debugging
+
+The production SDK doesn't write to the browser console, so use these to find out what went wrong.
+
+**The constructor's error.** A wrong configuration throws an `Error` that names the field, before
+anything is drawn:
+
+```js
+let applePay;
+try {
+  applePay = new window.SpreedlyApplePay(config);
+} catch (error) {
+  console.error('Apple Pay config:', error.message);
+  // For example: "Required field 'getAuthDetails' must be a function."
+}
+```
+
+**`mount()`'s `error`.** A message saying why no button was drawn. It's the only signal if you call
+`mount()` twice, or after `destroy()`:
+
+```js
+const { error } = await applePay.mount('apple-pay-button');
+if (error) {
+  console.warn('Apple Pay not shown:', error);
+}
+```
+
+**`applePayUnavailable`'s `reason`.** Why Apple Pay can't be offered on this device or page. The
+[API reference](./API_REFERENCE.md#unavailable-reasons) explains each reason:
+
+```js
+applePay.on('applePayUnavailable', ({ reason }) => {
+  console.info('Apple Pay unavailable:', reason); // for example 'CANNOT_MAKE_PAYMENTS'
+});
+```
+
+**`applePayError`'s `details`.** For `TOKENIZATION_FAILED`, Spreedly's HTTP `status` and its
+`errors`, each with a `key` and a `message`. For `MERCHANT_VALIDATION_FAILED`,
+`AUTH_DETAILS_FAILED`, `SESSION_FAILED` and `PAYMENT_PROCESSING_FAILED`, the `name` and `message` of
+the error your code threw:
+
+```js
+applePay.on('applePayError', ({ code, message, details }) => {
+  console.error('Apple Pay error:', code, message, details);
+  if (code === 'TOKENIZATION_FAILED') {
+    const keys = (details?.errors ?? []).map(spreedlyError => spreedlyError.key);
+    // For example ['errors.replayed_tokenization_nonce']: getAuthDetails returned a used set.
+  }
+});
+```
+
+**Your server's logs.** A merchant validation failure shows up as Apple's HTTP status on your
+server's call to Apple. The end of [step 2.1](#21-merchant-validation) explains each status. With
+the example from step 2.1 and Express, with `express.json()` in place:
+
+```js
+app.post('/api/apple-pay/validate', async (req, res) => {
+  try {
+    res.json(await requestMerchantSession(req.body.validationURL));
+  } catch (error) {
+    console.error('Apple Pay merchant validation:', error.message); // for example "Apple returned 417"
+    res.status(502).json({ error: 'merchant_validation_failed' });
+  }
+});
+```
+
+**Apple's troubleshooting notes:**
+
+- [TN3103](https://developer.apple.com/documentation/technotes/tn3103-apple-pay-on-the-web-troubleshooting-guide),
+  Apple Pay on the web. It also shows how to see Safari's detailed merchant validation errors on a
+  Mac.
+- [TN3173](https://developer.apple.com/documentation/technotes/tn3173-troubleshooting-issues-with-your-apple-pay-merchant-id-configuration),
+  Merchant ID, certificates and domains.
+- [TN3174](https://developer.apple.com/documentation/technotes/tn3174-diagnosing-issues-with-the-apple-pay-payment-sheet-on-your-website),
+  the payment sheet.
+- [TN3175](https://developer.apple.com/documentation/technotes/tn3175-diagnosing-issues-with-displaying-the-apple-pay-button-on-your-website),
+  the button.
 
 ---
 
@@ -783,29 +924,43 @@ Apple Pay testing needs a real device. Apple's sandbox page lists iPhone, iPad a
 a Mac, Safari needs Touch ID or a paired iPhone or Apple Watch to approve a payment, and in other
 browsers the shopper scans the code with an iPhone.
 
-Start with a real card against Spreedly's Test gateway. That path needs only the setup in steps 1
-and 2.
+You choose two things: Apple's environment, and the gateway Spreedly charges.
 
-**With a real card and Spreedly's Test gateway.** Against Spreedly's Test gateway, every Apple Pay
-payment is approved, whatever the card. This needs a Spreedly environment activated for real
-transactions: until yours is, Spreedly rejects the payment method with `errors.account_inactive`, so
-set `testCardNumber` to a Spreedly [test card](https://developer.spreedly.com/docs/test-data) in the
-meantime. To test against your real gateway's sandbox, set
-`testCardNumber` to one of that sandbox's test card numbers: Spreedly uses it in place of the card
-number in Apple's payment data, because each gateway sandbox only accepts its own test cards. You
-can also set it to a Spreedly [test card](https://developer.spreedly.com/docs/test-data) to force an outcome such as a decline on the Test gateway.
-A payment method created this way is marked as a test one and can't be used on a production
-gateway. Spreedly still decrypts Apple's payment data, so your Payment Processing Certificate has to
-be in place. Remove `testCardNumber` before going live.
+### Apple's sandbox and production
 
-**With Apple's sandbox.** Create a sandbox tester in App Store Connect (**Users and Access** →
+| | Apple's sandbox | Apple's production |
+|---|---|---|
+| Use it for | Building and testing, without real cards | Checking with a real card before you go live |
+| Device | Signed in with a sandbox tester, with Apple's test cards in Wallet | Signed in with a normal Apple Account, with a real card in Wallet |
+| Merchant validation host | `apple-pay-gateway-cert.apple.com` | `apple-pay-gateway.apple.com` |
+| Payment | Apple says a sandbox payment "will decline pre-fulfillment as the test key will not match your production key". Spreedly still decrypts it and creates the payment method. | A real payment from the shopper's card |
+
+Don't mix the two. A merchant session from Apple's sandbox host needs a device signed in to a
+sandbox tester, and Apple's production needs real cards: test cards don't work there.
+
+To use the sandbox, create a sandbox tester in App Store Connect (**Users and Access** →
 **Sandbox** → **Testers**), sign the test device out of its Apple Account and in with the tester,
 and add Apple's [test cards](https://developer.apple.com/apple-pay/sandbox-testing/) to Wallet by
-hand. Apple says a sandbox payment "will decline pre-fulfillment as the test key will not match
-your production key". Spreedly still decrypts these payments and creates the payment method.
+hand.
 
-Before going live, Apple asks merchants to test end to end with real cards in production, to test
-their error handling, and to test in browsers other than Safari.
+### The gateway Spreedly charges
+
+- **Spreedly's Test gateway.** It's for testing your integration and doesn't send payments to a real
+  processor, unlike a production gateway, so no card is charged. To force an outcome such as a
+  decline, set `testCardNumber` to a Spreedly
+  [test card](https://developer.spreedly.com/docs/test-data).
+- **Your gateway's sandbox.** Set `testCardNumber` to one of that sandbox's test card numbers.
+  Spreedly uses it in place of the card number in Apple's payment data, because each gateway's
+  sandbox only accepts its own test cards.
+- **Your production gateway.** Remove `testCardNumber`. A payment method created with it can't be
+  used on a production gateway.
+
+`testCardNumber` doesn't skip decryption, so your Payment Processing Certificate has to be in place
+either way. In our testing, until a Spreedly environment was activated for real transactions,
+Spreedly rejected Apple Pay payment methods with `errors.account_inactive`. Setting
+`testCardNumber` avoided that.
+
+Apple also asks you to test in its production environment, with real cards, before you go live.
 
 ---
 
@@ -849,7 +1004,7 @@ versions can't pay from inside an iframe.
 | Merchant ID | Never | Nothing. |
 | Payment Processing Certificate | 25 months | Repeat step 1.2 at least 30 days before expiry. Activate the new certificate only once it's uploaded to Spreedly, and keep the old one at Spreedly: Apple may use the old key for a while after activation. |
 | Merchant Identity Certificate | 25 months | Repeat step 1.3, deploy the new certificate and key, then revoke the old certificate. |
-| Domain verification | When the domain's SSL certificate expires | Renew the SSL certificate in time, with the same certificate chain, and keep the verification file in place; Apple then re-checks the domain on its own. Otherwise verify again with a new file. |
+| Domain verification | When the domain's SSL certificate expires | Renew the SSL certificate in time, with the same certificate chain, and keep the verification file in place; Apple then re-checks the domain on its own. Otherwise verify again with a new file. If it fails, see Apple's [TN3173](https://developer.apple.com/documentation/technotes/tn3173-troubleshooting-issues-with-your-apple-pay-merchant-id-configuration). |
 
 Apple emails the Account Holder and Admins 30, 15 and 7 days before a certificate expires, and
 recommends renewing at least 30 days ahead.
