@@ -40,6 +40,24 @@
       max-width: 9rem;
     }
 
+    /* Update total's result, beside the button; the page status above is left alone. */
+    .amount-row { flex-wrap: wrap; }
+    .total-message {
+      border: 1px solid;
+      border-radius: var(--radius-md);
+      flex: 1 1 10rem;
+      font-size: 0.8125rem;
+      margin: 0;
+      padding: 0.5rem 0.75rem;
+    }
+    .total-message.success { background: #f0fdf4; border-color: #bbf7d0; color: #166534; }
+    .total-message.error { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+    .total-message.info {
+      background: var(--color-gray-100);
+      border-color: var(--color-gray-200);
+      color: var(--color-gray-700);
+    }
+
     .apple-pay-button-wrap {
       margin: 1.5rem 0 0.75rem;
       min-height: 44px;
@@ -99,6 +117,44 @@
       padding-top: 0.75rem;
       text-transform: uppercase;
     }
+    /* Each section is a <details>, closed by default. */
+    .cfg-section > summary.cfg-heading {
+      align-items: center;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      list-style: none;
+      margin: 0;
+      padding: 0.75rem 0;
+    }
+    .cfg-section:first-of-type > summary.cfg-heading { border-top: none; }
+    .cfg-section > summary.cfg-heading::-webkit-details-marker { display: none; }
+    .cfg-section > summary.cfg-heading:hover { color: var(--color-gray-800); }
+    .cfg-section > summary.cfg-heading:focus-visible {
+      outline: 2px solid var(--color-info);
+      outline-offset: 2px;
+    }
+    .cfg-section[open] > summary.cfg-heading { margin-bottom: 0.5rem; }
+    /* What the section sets, readable while it's closed. */
+    .cfg-heading-text { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; }
+    .cfg-section > summary.cfg-heading { color: var(--color-gray-700); gap: 0.75rem; }
+    .cfg-summary {
+      color: var(--color-gray-500);
+      font-size: 0.75rem;
+      font-weight: 400;
+      letter-spacing: normal;
+      line-height: 1.4;
+      text-transform: none;
+    }
+    .cfg-section[open] { padding-bottom: 0.75rem; }
+    .cfg-chevron {
+      color: var(--color-gray-500);
+      flex-shrink: 0;
+      height: 14px;
+      transition: transform var(--transition);
+      width: 14px;
+    }
+    .cfg-section[open] .cfg-chevron { transform: rotate(180deg); }
     .cfg-group { margin-bottom: 1.1rem; }
     .cfg-group:last-child { margin-bottom: 0; }
     .cfg-group-label {
@@ -173,6 +229,7 @@
                   <input type="text" id="amount" class="form-input" value="1.00">
                 </div>
                 <button type="button" id="update-total" class="btn btn-secondary">Update total</button>
+                <p id="total-message" class="total-message" role="status" hidden></p>
               </div>
               <p class="cfg-hint" style="margin-top: 0.4rem;">
                 <strong>Update total</strong> calls <code id="set-total-name">setTotal()</code>: the next tap opens with
@@ -210,7 +267,8 @@
                 <code>getAuthDetails</code>.</p>
 
               <!-- Charging -->
-              <div class="cfg-heading" style="border-top: none; padding-top: 0; margin-top: 0.5rem;">Charging</div>
+              <details class="cfg-section">
+                <summary class="cfg-heading"><span class="cfg-heading-text">Charging<span class="cfg-summary">Charge after the token arrives, or inside the sheet</span></span><svg class="cfg-chevron" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg></summary>
               <div class="cfg-group">
                 <div class="cfg-group-label">When to charge <code>processPayment</code></div>
                 <p class="cfg-hint">Without <code>processPayment</code> the sheet shows success as soon as the token
@@ -229,9 +287,11 @@
                   </label>
                 </div>
               </div>
+              </details>
 
               <!-- Button -->
-              <div class="cfg-heading">Button</div>
+              <details class="cfg-section">
+                <summary class="cfg-heading"><span class="cfg-heading-text">Button<span class="cfg-summary">Label, colour, language and size. In Express Checkout, also where the form opens and the divider text</span></span><svg class="cfg-chevron" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg></summary>
               <div class="cfg-group">
                 <div class="cfg-group-label">Button label <code>button.type</code></div>
                 <p class="cfg-hint">The words on Apple's button.</p>
@@ -322,9 +382,11 @@
                   <label class="cfg-opt"><input type="text" class="wide" name="divider-text" placeholder="or pay with card" autocomplete="off"></label>
                 </div>
               </div>
+              </details>
 
               <!-- Merchant and cards -->
-              <div class="cfg-heading">Merchant and cards</div>
+              <details class="cfg-section">
+                <summary class="cfg-heading"><span class="cfg-heading-text">Merchant and cards<span class="cfg-summary">Merchant country, currency, card networks, card types, card countries and card check</span></span><svg class="cfg-chevron" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg></summary>
               <div class="cfg-group">
                 <div class="cfg-group-label">Merchant country <code>countryCode</code></div>
                 <p class="cfg-hint">Apple: the country of your main place of business. Ask your payment provider which to use.</p>
@@ -395,9 +457,11 @@
                   <label class="cfg-opt"><input type="checkbox" name="check-credential-status"><span>Check first</span><span class="why">default: off</span></label>
                 </div>
               </div>
+              </details>
 
               <!-- Contact details -->
-              <div class="cfg-heading">Contact details</div>
+              <details class="cfg-section">
+                <summary class="cfg-heading"><span class="cfg-heading-text">Contact details<span class="cfg-summary">Billing and shipping fields the sheet asks for, and prefilled contacts</span></span><svg class="cfg-chevron" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg></summary>
               <div class="cfg-group">
                 <div class="cfg-group-label">Billing contact <code>requiredBillingContactFields</code></div>
                 <div class="cfg-options">
@@ -448,9 +512,11 @@
                   </div>
                 </div>
               </div>
+              </details>
 
               <!-- Total -->
-              <div class="cfg-heading">Total</div>
+              <details class="cfg-section">
+                <summary class="cfg-heading"><span class="cfg-heading-text">Total<span class="cfg-summary">Final or pending total</span></span><svg class="cfg-chevron" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg></summary>
               <div class="cfg-group">
                 <div class="cfg-group-label">Total type <code>total.type</code></div>
                 <div class="cfg-options">
@@ -459,9 +525,11 @@
                   <label class="cfg-opt"><input type="radio" name="total-type" value="pending"><span>pending</span><span class="why">amount may change</span></label>
                 </div>
               </div>
+              </details>
 
               <!-- Payment type -->
-              <div class="cfg-heading">Payment type</div>
+              <details class="cfg-section">
+                <summary class="cfg-heading"><span class="cfg-heading-text">Payment type<span class="cfg-summary">One-off or recurring, billing agreement and token notification URL</span></span><svg class="cfg-chevron" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg></summary>
               <div class="cfg-group">
                 <div class="cfg-group-label">Payment request <code>recurringPaymentRequest</code></div>
                 <p class="cfg-hint">The SDK asks for Apple Pay version 14. The billing amount is the subtotal, and
@@ -500,9 +568,11 @@
                     URL would fail.</p>
                 </div>
               </div>
+              </details>
 
               <!-- Shipping -->
-              <div class="cfg-heading">Shipping</div>
+              <details class="cfg-section">
+                <summary class="cfg-heading"><span class="cfg-heading-text">Shipping<span class="cfg-summary">Shipping type, and a US-only shipping rule</span></span><svg class="cfg-chevron" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg></summary>
               <div class="cfg-group">
                 <div class="cfg-group-label">Shipping type <code>shippingType</code></div>
                 <p class="cfg-hint">How the sheet labels the shipping information. Shows with a shipping address
@@ -526,9 +596,11 @@
                   <label class="cfg-opt"><input type="checkbox" name="us-shipping-only"><span>Ship to the US only</span><span class="why">default: off</span></label>
                 </div>
               </div>
+              </details>
 
               <!-- Spreedly -->
-              <div class="cfg-heading">Spreedly</div>
+              <details class="cfg-section">
+                <summary class="cfg-heading"><span class="cfg-heading-text">Spreedly<span class="cfg-summary">Test card number and metadata</span></span><svg class="cfg-chevron" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg></summary>
               <div class="cfg-group">
                 <div class="cfg-group-label">Test card number <code>testCardNumber</code></div>
                 <p class="cfg-hint">Spreedly stores this test card number instead of the card in Apple's payment. To
@@ -546,6 +618,7 @@
                   <label class="cfg-opt"><input type="text" class="wide" name="metadata" value="demo=apple-pay" autocomplete="off"></label>
                 </div>
               </div>
+              </details>
             </div>
 
             <div class="config-section">

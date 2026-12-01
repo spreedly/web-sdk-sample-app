@@ -193,6 +193,29 @@ export const SELECTORS = {
   GOOGLE_PAY_BTN_SIZE: '#gp-btn-size',
   GOOGLE_PAY_BTN_RADIUS: '#gp-btn-radius',
   GOOGLE_PAY_LOADING: '#loading-state',
+  // Apple Pay (apple-pay-local-sdk page)
+  APPLE_PAY_FLOW_CARD: '[data-flow="apple-pay"]',
+  APPLE_PAY_PRODUCT_ADD: '.product-card [data-delta="1"]',
+  APPLE_PAY_PROCEED: '#proceed',
+  APPLE_PAY_EC_CONTAINER: '#ec-container',
+  APPLE_PAY_EVENT_LOG: '#event-log',
+  APPLE_PAY_STATUS_MESSAGE: '#status-message',
+  // Express Checkout: where the card form opens ("In the page" is `embedded`, "In a pop-up" is `dialog`).
+  APPLE_PAY_PLACEMENT_RADIO: (placement: string) => `input[name="ec-placement"][value="${placement}"]`,
+  APPLE_PAY_OPEN_CHECKOUT: '#open-checkout',
+  // Apple's web component. Its content is in an open shadow root, which Playwright locators pierce.
+  APPLE_PAY_BUTTON: '#apple-pay-button-container apple-pay-button',
+  APPLE_PAY_BUTTON_INNER: 'button.apple-pay-btn',
+  APPLE_PAY_BUTTON_WORDS: 'svg text',
+  APPLE_PAY_BUTTON_WRAPPER: '.apple-pay-btn-wrapper',
+  APPLE_PAY_BUTTON_TYPE_RADIO: (label: string) => `input[name="button-type"][value="${label}"]`,
+  APPLE_PAY_BUTTON_STYLE_RADIO: (colour: string) => `input[name="button-style"][value="${colour}"]`,
+  APPLE_PAY_BUTTON_LOCALE_INPUT: 'input[name="button-locale"]',
+  APPLE_PAY_BUTTON_WIDTH_INPUT: 'input[name="button-width"]',
+  APPLE_PAY_BUTTON_HEIGHT_INPUT: 'input[name="button-height"]',
+  APPLE_PAY_BUTTON_RADIUS_INPUT: 'input[name="button-radius"]',
+  APPLE_PAY_BUTTON_PADDING_INPUT: 'input[name="button-padding"]',
+  APPLE_PAY_BUTTON_BOX_SIZING_SELECT: 'select[name="button-box-sizing"]',
 } as const;
 
 export const THREE_DS_SELECTORS = {
@@ -418,6 +441,57 @@ export const TEST_DATA = {
       },
     },
   },
+  // Apple Pay button. What the Apple Pay page says when the SDK build it loaded (the CDN's rc channel
+  // by default) has no SpreedlyApplePay yet. The button tests skip on it.
+  APPLE_PAY_NO_BUILD_MESSAGE: 'has no SpreedlyApplePay',
+  APPLE_PAY_LOCALE_FRENCH: 'fr-FR',
+  // Where the Express Checkout card form (the staging SDK build, from core-test) sends the card when
+  // the shopper pays. A local SDK dev build tokenizes through the sample app instead.
+  APPLE_PAY_TOKENIZE_URL: 'https://core-test.spreedly.com/v1/payment_methods/restricted.json?from=iframe',
+  // The line of shared/utils.js the server rewrites from SDK_BASE_URL: it names the staging SDK host.
+  APPLE_PAY_CORE_TEST_SDK_ORIGIN_LINE: /SDK_SCRIPT_ORIGIN = "https:\/\/core-test\.spreedly\.com"/,
+  // The words Apple's button shows before the Apple logo, in English and in French (fr-FR). `plain`
+  // is the logo alone. The button's accessible name is "<words> Apple Pay".
+  APPLE_PAY_BUTTON_LABELS: [
+    { value: 'plain', en: '', fr: '' },
+    { value: 'buy', en: 'Buy with', fr: 'Acheter avec' },
+    { value: 'pay', en: 'Pay with', fr: 'Payer avec' },
+    { value: 'check-out', en: 'Check out with', fr: 'Payer avec' },
+    { value: 'continue', en: 'Continue with', fr: 'Poursuivre avec' },
+    { value: 'order', en: 'Order with', fr: 'Commander avec' },
+    { value: 'book', en: 'Book with', fr: 'Réserver avec' },
+    { value: 'rent', en: 'Rent with', fr: 'Louer avec' },
+    { value: 'subscribe', en: 'Subscribe with', fr: 'S’abonner avec' },
+    { value: 'add-money', en: 'Add Money with', fr: 'Ajouter de l’argent avec' },
+    { value: 'reload', en: 'Reload with', fr: 'Recharger avec' },
+    { value: 'top-up', en: 'Top Up with', fr: 'Recharger avec' },
+    { value: 'contribute', en: 'Contribute with', fr: 'Contribuer avec' },
+    { value: 'donate', en: 'Donate with', fr: 'Faire un don avec' },
+    { value: 'support', en: 'Support with', fr: 'Soutenir avec' },
+    { value: 'tip', en: 'Tip with', fr: 'Laisser un pourboire avec' },
+  ] as const,
+  // Button size options, all above Apple's minimums (30px high; 100px wide for plain, 140px with
+  // words), so the SDK uses them as given. The same numbers in px sit beside them: with content-box
+  // the padding is added on top of the width and height, with border-box it is inside them.
+  APPLE_PAY_BUTTON_SIZE: {
+    width: '300px',
+    height: '60px',
+    borderRadius: '20px',
+    padding: '8px 16px',
+    widthPx: 300,
+    heightPx: 60,
+    paddingVerticalPx: 8,
+    paddingHorizontalPx: 16,
+  },
+  // The SDK's size when none is sent, and Apple's own corner radius and padding.
+  APPLE_PAY_BUTTON_DEFAULT_SIZE: { width: '100%', height: '44px', borderRadius: '4px', padding: '0px' },
+  // The button's colours as the browser computes them, and the fill of the words and logo. The page
+  // sends no style until one is picked, and the SDK then uses black.
+  APPLE_PAY_BUTTON_COLOURS: [
+    { value: 'black', background: 'rgb(0, 0, 0)', text: 'rgb(255, 255, 255)', textFill: '#FFF', borderWidth: '0px', borderStyle: 'none' },
+    { value: 'white', background: 'rgb(255, 255, 255)', text: 'rgb(0, 0, 0)', textFill: '#000', borderWidth: '0px', borderStyle: 'none' },
+    { value: 'white-outline', background: 'rgb(255, 255, 255)', text: 'rgb(0, 0, 0)', textFill: '#000', borderWidth: '1px', borderStyle: 'solid' },
+  ] as const,
 };
 
 export const HEADINGS = {
