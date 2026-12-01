@@ -29,6 +29,7 @@ const purchaseGateways = () => [
   config.stripeGatewayToken,
   config.paypalGatewayToken,
   config.ebanxGatewayToken,
+  config.afterpayGatewayToken,
   config.braintreeGatewayToken,
   config.ppcpGatewayToken,
 ];

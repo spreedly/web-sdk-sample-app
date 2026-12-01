@@ -84,7 +84,7 @@ Do not reintroduce `POST /api/v1/payment_methods` as a forwarder to
 - **Env vars: config reads ONLY the `_NEW`-suffixed names** (`PRIVATE_KEY_NEW`,
   `CERTIFICATE_TOKEN_NEW`, `SPREEDLY_ENVIRONMENT_KEY_NEW`, `SPREEDLY_ACCESS_SECRET_NEW`,
   `SPREEDLY_GATEWAY_TOKEN_NEW`, `SPREEDLY_SCA_PROVIDER_KEY_NEW`,
-  `{STRIPE,PAYPAL,EBANX,BRAINTREE}_GATEWAY_TOKEN_NEW`, plus `PORT`/`SPREEDLY_URL`).
+  `{STRIPE,PAYPAL,EBANX,AFTERPAY,BRAINTREE}_GATEWAY_TOKEN_NEW`, plus `PORT`/`SPREEDLY_URL`).
   Unsuffixed legacy vars in `.env` are dead. README's setup section doesn't mention
   `.env` at all — the server won't work without it.
 - **Exception: the Paze vars are unsuffixed.** Web checkout: `PAZE_CERTIFICATE_TOKEN`,
@@ -118,6 +118,7 @@ Do not reintroduce `POST /api/v1/payment_methods` as a forwarder to
 | `purchase-with-3ds-gateway-specific/` | 3DS **gateway-specific** with full callback set incl. `onTriggerCompletion` → `transactions/:t/complete` → `event.finalize()` | HF + EC | `create-purchase-with-3ds-gateway-specific`, `complete` |
 | `ach-payments/` | ACH bank-account tokenize + $10 purchase. HF: two secure fields + merchant name/type inputs (`ach-payments.js`); EC: the prebuilt form in one iframe (`ach-form.js`) | HF `SpreedlyACHFields`; EC `SpreedlyACHForm` | `ach-purchase` |
 | `apple-pay-test/`, `apple-pay-local-sdk/` | Apple Pay on the web: plain Apple Pay JS, and the SDK (`SpreedlyApplePay` / `expressCheckout({ applePay })`) loaded from localhost. Same-origin API calls; `?debug=1` failure switches on the SDK page | none / HF + EC (local) | `apple-pay/validate`, `apple-pay/config`, `auth/params`, `simple-purchase` |
+| `afterpay/` | Afterpay (BNPL) as an offsite payment method: `setupOffsitePayment({ paymentMethodType: 'afterpay' })` → `submitOffsitePayment()` → purchase on the Afterpay gateway → redirect to `checkout_url`. No new SDK class. US/USD only. Own landing card, not part of the offsite hub; returns via `offsite-payments/handle_redirect.html`. Uses the shared helpers like EBANX (`loadSDKScript`, `fetchAuthParams`, `getRedirectOrigin()`; no `redirect_url` from localhost). `afterpayGatewayToken` must also be in `purchaseGateways()` in `src/coreClient.ts`, or purchases are refused | HF + EC | `create-purchase`, `transactions/:t` |
 | `offsite-payments/` | Hub: paypal/sprel via `setupOffsitePayment`; subpages `braintree/` (`SpreedlyBraintree`), `stripe-apm/` (`SpreedlyStripeAPM`), `ebanx/` (LATAM methods) | offsite APIs | `offsite-purchase`, `braintree-purchase`, `stripe-apm-purchase`, `create-purchase`, `transactions/:t`, `confirm` |
 | `google-pay/` | `SpreedlyGooglePay`: page loads `pay.js`, SDK draws Google's button + tokenizes in-sheet (merchant-page `payment_methods.json`); needs a local SDK build until the global reaches the rc CDN. With `?sdk=express-checkout`, the Placement radio defaults to EC's `googlePay` option (`?placement=standalone` opts out): wallet row above the EC iframe, embedded in the page or in the page's own dialog (never EC's dialog mode), card tokens via `tokenGenerated`. Purchase branches on `googlePayType`: `TOKENIZED_CARD` → no 3DS; otherwise 3DS Global (default) or gateway 3DS + `SpreedlyThreeDSLifecycle` | HF + EC | `auth/params`, `simple-purchase`, `create-purchase-with-3ds-gateway-specific`, `transactions/:t/complete`, `create-purchase-with-3ds` |
 

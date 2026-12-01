@@ -273,10 +273,10 @@
             </div>
             
             <div id="error-message" class="error-message hidden"></div>
-            
+
             <div class="btn-group">
-              <a href="./offsite-payments/index.html" class="btn btn-secondary">New Payment</a>
-              <a href="./index.html" class="btn btn-primary">Back to Home</a>
+              <a id="new-payment-link" href="./index.html" class="btn btn-secondary">New Payment</a>
+              <a id="home-link" href="./index.html" class="btn btn-primary">Back to Home</a>
             </div>
           </div>
         </div>
@@ -348,7 +348,13 @@
           transaction: transaction,
           transactionToken: transactionToken
         });
-        
+
+        const isAfterpay =
+          transaction.payment_method?.payment_method_type === 'afterpay' ||
+          transaction.gateway_type === 'afterpay';
+        if (isAfterpay) {
+          useAfterpayNavigation();
+        }
       } catch (error) {
         console.error('Error fetching transaction:', error);
         showResult('error', {
@@ -359,6 +365,15 @@
       }
     });
     
+    // Afterpay returns here too, but its flow lives at /afterpay/, not the offsite hub that
+    // the relative default links point to. Absolute paths so this works from any host.
+    function useAfterpayNavigation() {
+      document.getElementById('new-payment-link').href = '/afterpay/index.html';
+      document.getElementById('home-link').href = '/index.html';
+      const logo = document.querySelector('.header .logo');
+      if (logo) logo.href = '/index.html';
+    }
+
     function getResultTitle(resultType, state) {
       if (resultType === 'success') return 'Payment Successful';
       if (resultType === 'pending') return 'Payment Pending';
@@ -438,6 +453,7 @@
             'paypal': 'PayPal',
             'stripe_apm': 'Stripe APM',
             'sprel': 'Test Offsite (Sprel)',
+            'afterpay': 'Afterpay',
             // EBANX payment methods
             'oxxo': 'Oxxo (EBANX)',
             'boleto_bancario': 'Boleto Bancário (EBANX)',

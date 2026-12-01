@@ -14,6 +14,8 @@ const getGatewayKey = (gateway: string = 'spreedly') => {
       return config.paypalGatewayToken;
     case 'ebanx':
       return config.ebanxGatewayToken;
+    case 'afterpay':
+      return config.afterpayGatewayToken;
     case 'stripe':
       return config.stripeGatewayToken;
     case 'braintree':
@@ -424,6 +426,14 @@ export const createStripeAPMPurchase = async (req: Request, res: Response): Prom
 // below reach Spreedly.
 export const createPurchase = async (req: Request, res: Response): Promise<void> => {
   const gateway_key = getGatewayKey(req.body.gateway || 'spreedly');
+  if (!gateway_key) {
+    // An empty token would call /v1/gateways//purchase.json, which fails with a confusing error.
+    res.status(503).json({
+      error: `Gateway token for "${req.body.gateway || 'spreedly'}" is not configured on the server.`,
+    });
+    return;
+  }
+
   const { payment_method_token, amount, currency_code, redirect_url } = req.body.transaction || {};
 
   const redirect = checkRedirectUrl(redirect_url, OFFSITE_RETURN_PAGE);

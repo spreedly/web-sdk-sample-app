@@ -6,7 +6,7 @@ Spreedly supports multiple offsite payment integrations. This document helps you
 
 | Aspect | General Offsite | Braintree APM | Stripe APM |
 |--------|----------------|---------------|------------|
-| **Payment Methods** | PayPal, PIX, Boleto, OXXO, NuPay, Khipu, Rapipago | PayPal, Venmo | iDEAL, Bancontact, SEPA, and others via Stripe |
+| **Payment Methods** | PayPal, PIX, Boleto, OXXO, NuPay, Khipu, Rapipago, Afterpay | PayPal, Venmo | iDEAL, Bancontact, SEPA, and others via Stripe |
 | **SDK Class** | `SpreedlyHostedFields` or `SpreedlyExpressCheckout` | `SpreedlyBraintree` | `SpreedlyStripeAPM` |
 | **Third-party SDK** | None | Braintree JS SDK required | Stripe.js required |
 | **Flow** | Create Payment Method → Purchase → Redirect | Pending Purchase → Mount buttons → Confirm | Pending Purchase → Mount Payment Element → Confirm |
@@ -21,9 +21,13 @@ Spreedly supports multiple offsite payment integrations. This document helps you
 - Call `submitOffsitePayment()` to create the payment method
 - Create a purchase on your backend and redirect the customer
 
-**Supported payment methods:** PayPal, PIX, Boleto, NuPay, OXXO, Khipu, Rapipago, and more.
+**Supported payment methods:** PayPal, PIX, Boleto, NuPay, OXXO, Khipu, Rapipago, Afterpay, and more.
 
 📖 See: [General Offsite Integration Guide](./general/INTEGRATION_GUIDE.md)
+
+**Afterpay** (buy now, pay later) uses this same flow with `paymentMethodType: 'afterpay'`. There is no Afterpay SDK class.
+
+📖 See: [Afterpay Integration Guide](./afterpay/INTEGRATION_GUIDE.md)
 
 ---
 
