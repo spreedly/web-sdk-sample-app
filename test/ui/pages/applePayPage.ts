@@ -5,6 +5,7 @@ import { SELECTORS, TEST_DATA } from '../util/test-constants';
 type ButtonColour = (typeof TEST_DATA.APPLE_PAY_BUTTON_COLOURS)[number];
 type ButtonSize = typeof TEST_DATA.APPLE_PAY_BUTTON_SIZE;
 type BoxSizing = 'content-box' | 'border-box';
+type FormPlacement = 'embedded' | 'dialog';
 
 // Apple's button text, as the shopper reads it: "<words> Apple Pay", or just "Apple Pay" for `plain`.
 const accessibleName = (words: string): string => (words ? `${words} Apple Pay` : 'Apple Pay');
@@ -56,11 +57,28 @@ export const applePayPage = {
       { timeout: 30000 }
     ),
 
-  /** The Express Checkout card form, inside the Apple Pay page's container. */
-  expectExpressCheckoutForm: async (page: Page) => {
-    await expect(page.locator(`${SELECTORS.APPLE_PAY_EC_CONTAINER} ${SELECTORS.EXPRESS_IFRAME}`)).toBeVisible({
-      timeout: 20000,
-    });
+  /** Picks where the Express Checkout card form opens. The page redraws it. */
+  selectFormPlacement: async (page: Page, placement: FormPlacement) => {
+    await page.locator(SELECTORS.APPLE_PAY_PLACEMENT_RADIO(placement)).check();
+  },
+
+  /** Pop-up only: the page shows a Checkout button, and the card form opens when it's clicked. */
+  openCheckoutDialog: async (page: Page) => {
+    const checkout = page.locator(SELECTORS.APPLE_PAY_OPEN_CHECKOUT);
+    await expect(checkout).toBeVisible();
+    await checkout.click();
+  },
+
+  /**
+   * The Express Checkout card form. In the page it sits inside the Apple Pay page's container; the
+   * pop-up is added to the body, outside it.
+   */
+  expectExpressCheckoutForm: async (page: Page, placement: FormPlacement) => {
+    const iframe =
+      placement === 'embedded'
+        ? page.locator(`${SELECTORS.APPLE_PAY_EC_CONTAINER} ${SELECTORS.EXPRESS_IFRAME}`)
+        : page.locator(SELECTORS.EXPRESS_IFRAME);
+    await expect(iframe).toBeVisible({ timeout: 20000 });
   },
 
   /** Apple's `<apple-pay-button>` element the SDK draws. */
