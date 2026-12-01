@@ -418,8 +418,8 @@ processPayment: async ({ token }) => {
   the sheet with `abort()` to stop a second approval. Check your order state.
 
 On a decline, `message` is the reason for the shopper. It becomes the `applePayError` message
-(trimmed; without one, "The payment was declined."). Apple's sheet doesn't show it: it shows that
-the payment failed, or Apple's own "Try Again" in Mac Safari. Show the message on your page from
+(trimmed; without one, "The payment was declined."). In our testing, Apple's sheet didn't show it:
+it showed that the payment failed, or Apple's own "Try Again" in Mac Safari. Show the message on your page from
 `applePayError`. The SDK never sends `message` to telemetry.
 
 `ApplePaySheetError` points Apple's sheet at what's wrong:

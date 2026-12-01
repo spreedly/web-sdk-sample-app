@@ -254,8 +254,16 @@ Apple's `onvalidatemerchant` event. Your page sends it to your server, and your 
    key;
 3. returns Apple's JSON response to the page unchanged.
 
-Apple says the URL can vary, so always use `validationURL`, and allow only Apple's validation
-hosts, listed on
+Apple's pages differ on which URL to call.
+[Providing Merchant Validation](https://developer.apple.com/documentation/applepayontheweb/providing-merchant-validation)
+says the URL can vary, so always use `validationURL`. The
+[onvalidatemerchant](https://developer.apple.com/documentation/applepayontheweb/applepaysession/onvalidatemerchant)
+page says to call the static host `apple-pay-gateway.apple.com`. Either way, since October 1, 2026
+the session must come from the same Apple environment as the device
+([TN3174](https://developer.apple.com/documentation/technotes/tn3174-diagnosing-issues-with-the-apple-pay-payment-sheet-on-your-website)):
+the sandbox host for a device signed in to a sandbox tester, and the production host otherwise.
+
+Allow only Apple's validation hosts, listed on
 [Setting Up Your Server](https://developer.apple.com/documentation/applepayontheweb/setting-up-your-server):
 `apple-pay-gateway.apple.com` and `cn-apple-pay-gateway.apple.com` for production, and
 `apple-pay-gateway-cert.apple.com` and `cn-apple-pay-gateway-cert.apple.com` for sandbox testing
