@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { createHash } from 'crypto';
+import { createHash, timingSafeEqual } from 'crypto';
 import { Request, Response } from 'express';
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import config from '../config';
@@ -10,6 +10,7 @@ import {
   CreateSpreedlyPaymentMethod,
   PazeCheckoutService,
   SpreedlyApiError,
+  spreedlyPaymentMethodBody,
 } from '../paze/checkoutService';
 import { SESSION_ID_PATTERN } from '../paze/clientContext';
 import {
@@ -20,7 +21,6 @@ import {
 } from '../paze/pazeClient';
 import { PazeSessionStore, SessionStoreFullError } from '../paze/sessionStore';
 import { createHttpsTransport } from '../paze/transport';
-import { isAuthorized } from './paze-oauth';
 
 // POST /api/v1/paze/sessions, /paze/sessions/:sessionId/review and /:sessionId/complete:
 // the backend-mediated Paze checkout for the Spreedly mobile SDK. The backend makes every call
@@ -49,7 +49,7 @@ const store = new PazeSessionStore({
 
 const createPaymentMethod: CreateSpreedlyPaymentMethod = async (
   token,
-  { timeoutMs }
+  { timeoutMs, retained }
 ) => {
   // POST payment_methods isn't idempotent, so it's retried once only when the first request
   // can't have reached Spreedly (no DNS answer or a refused connection). A timeout, a reset or a
@@ -60,7 +60,7 @@ const createPaymentMethod: CreateSpreedlyPaymentMethod = async (
     try {
       const response = await core.post(
         '/v1/payment_methods.json',
-        { payment_method: { third_party_network_token: token } },
+        spreedlyPaymentMethodBody(token, retained),
         { timeoutMs: Math.max(deadline - startedAt, 1) }
       );
       const paymentMethod = response.data?.transaction?.payment_method;
@@ -168,6 +168,14 @@ const getService = (): PazeCheckoutService | null => {
     spreedlyTimeoutMs: SPREEDLY_TIMEOUT_MS,
   });
   return service;
+};
+
+const isAuthorized = (req: Request): boolean => {
+  const supplied = Buffer.from(req.get('x-demo-api-key') || '');
+  const expected = Buffer.from(config.pazeDemoApiKey);
+  return (
+    supplied.length === expected.length && timingSafeEqual(supplied, expected)
+  );
 };
 
 const callerKeyOf = (req: Request): string | null => {

@@ -88,15 +88,23 @@ Do not reintroduce `POST /api/v1/payment_methods` as a forwarder to
   Unsuffixed legacy vars in `.env` are dead. README's setup section doesn't mention
   `.env` at all — the server won't work without it.
 - **Exception: the Paze vars are unsuffixed.** Web checkout: `PAZE_CERTIFICATE_TOKEN`,
-  `PAZE_CLIENT_ID` (the web client id), `PAZE_CLIENT_NAME`, `PAZE_PROFILE_ID`. Mobile token
-  endpoint (`POST /api/v1/paze/oauth/token`, CAT): `PAZE_MOBILE_LOGIN_ID` (the mobile login id,
+  `PAZE_CLIENT_ID` (the web client id), `PAZE_CLIENT_NAME`, `PAZE_PROFILE_ID`. Mobile Paze
+  token vars (used by the session routes below): `PAZE_MOBILE_LOGIN_ID` (the mobile login id,
   not the web client id), `PAZE_SIGNING_KID`, `PAZE_SIGNING_PRIVATE_KEY` (PKCS#8 PEM, line
   breaks may be `\n`), `PAZE_DEMO_API_KEY` (callers send it as `X-Demo-Api-Key`), optional
-  `PAZE_TOKEN_URL`. Without them that endpoint answers `503 not_configured`; nothing else breaks.
+  `PAZE_TOKEN_URL`. There is no endpoint that hands a Paze access token to the app: the old
+  `POST /api/v1/paze/oauth/token` was removed because the token must never reach a device.
 - **Backend-mediated Paze checkout** (HC-2101; `POST /api/v1/paze/sessions`, `.../:sessionId/review`,
   `.../:sessionId/complete`; code in `src/paze/` + `src/controllers/paze-sessions.ts`). The backend
-  mints a token per Paze call, calls create/review/complete, and creates the Spreedly payment method
-  from `securedPayload`, which never reaches the app. Uses the mobile token vars above plus
+  mints one Paze access token per checkout at create (`/token` with `session_id`, which Paze
+  requires), keeps it AES-GCM encrypted on the session record, and reuses it for review and complete,
+  per Paze's one-token-per-transaction guidance. It mints a new one only when the held token is
+  within 30 s of `expires_in` or Paze answers 401, and drops it once Paze has answered complete or the
+  session fails. It creates the Spreedly payment method from `securedPayload`, which never reaches the
+  app; complete's optional `retained: true` sets both `payment_method.retained` and
+  `provision_network_token` (the backend adds the latter itself), as the web flow's retain switch
+  does. Review strips the masked card's PAR and expiry before relaying Paze's
+  body; review and complete both return `sessionId`. Uses the mobile token vars above plus
   `PAZE_CERTIFICATE_TOKEN`, the Spreedly `_NEW` key/secret, `PAZE_CLIENT_CONTEXT_KEY` (32 random bytes,
   hex or base64),
   optional `PAZE_ENVIRONMENT` (`cat` default / `uat` / `production`; also picks the default token URL)

@@ -1,4 +1,4 @@
-import { Router, urlencoded } from 'express';
+import { Router } from 'express';
 import { getAuthParams } from './controllers/auth';
 import { 
   retainPaymentMethod, 
@@ -18,7 +18,6 @@ import {
   createAchPurchase,
   createPazePaymentMethod,
 } from './controllers/payments';
-import { getPazeAccessToken, pazeTokenRateLimit } from './controllers/paze-oauth';
 import { getPazeWebConfig } from './controllers/paze-web-config';
 import {
   completePazeSession,
@@ -1188,55 +1187,6 @@ router.post('/paze-payment-method', createPazePaymentMethod);
 
 /**
  * @swagger
- * /api/v1/paze/oauth/token:
- *   post:
- *     description: Mint a single-use Paze access token for the Spreedly mobile SDK (Paze CAT), bound to the app's Paze session. Send session_id as JSON or form data. Every response has Cache-Control no-store.
- *     tags: [Paze Payments]
- *     produces:
- *       - application/json
- *     parameters:
- *       - in: header
- *         name: X-Demo-Api-Key
- *         required: true
- *         type: string
- *         description: Shared demo key (PAZE_DEMO_API_KEY)
- *       - in: formData
- *         name: session_id
- *         required: true
- *         type: string
- *         description: "The Paze checkout session id (letters, digits, . _ : -; up to 128 characters)"
- *     responses:
- *       200:
- *         description: Token minted
- *         schema:
- *           type: object
- *           properties:
- *             access_token:
- *               type: string
- *             token_type:
- *               type: string
- *             expires_in:
- *               type: string
- *       400:
- *         description: session_id missing or malformed ({"error":"invalid_session_id"})
- *       401:
- *         description: Missing or wrong X-Demo-Api-Key ({"error":"unauthorized"})
- *       429:
- *         description: More than 10 requests a minute from this caller, with or without a valid key ({"error":"rate_limited"}, with Retry-After)
- *       502:
- *         description: Paze rejected the request ({"error":"upstream_rejected"}) or returned no usable token ({"error":"upstream_invalid"})
- *       503:
- *         description: Paze timed out or failed ({"error":"upstream_unavailable"}), or the Paze settings are missing ({"error":"not_configured"})
- */
-router.post(
-  '/paze/oauth/token',
-  pazeTokenRateLimit,
-  urlencoded({ extended: false, limit: '32kb' }),
-  getPazeAccessToken
-);
-
-/**
- * @swagger
  * components:
  *   parameters:
  *     PazeDemoApiKey:
@@ -1288,7 +1238,7 @@ router.post(
  * @swagger
  * /api/v1/paze/sessions:
  *   post:
- *     description: Starts a backend-mediated Paze checkout for the mobile SDK. The backend generates sessionId, derives clientContext, mints a Paze token and calls Paze sessions/create. Every response has Cache-Control no-store. Each of the three routes finishes within 25 s. On staging the app also sends the staging Basic Auth header (Authorization), or every route answers 401.
+ *     description: Starts a backend-mediated Paze checkout for the mobile SDK. The backend generates sessionId, derives clientContext, mints the checkout's one Paze access token (bound to sessionId) and calls Paze sessions/create. Review and complete reuse that token, which never leaves the backend. Every response has Cache-Control no-store. Each of the three routes finishes within 25 s. On staging the app also sends the staging Basic Auth header (Authorization), or every route answers 401.
  *     tags: [Paze Payments]
  *     parameters:
  *       - $ref: '#/components/parameters/PazeDemoApiKey'
@@ -1329,7 +1279,7 @@ router.post('/paze/sessions', pazeCreateSessionRateLimit, createPazeSession);
  * @swagger
  * /api/v1/paze/sessions/{sessionId}/review:
  *   post:
- *     description: Calls Paze sessions/review with the code from the wallet redirect and returns Paze's body for the confirmation screen (REVIEW_AND_PAY only).
+ *     description: Calls Paze sessions/review with the code from the wallet redirect and returns Paze's body for the confirmation screen (REVIEW_AND_PAY only), without the masked card's PAR and expiry.
  *     tags: [Paze Payments]
  *     parameters:
  *       - $ref: '#/components/parameters/PazeDemoApiKey'
@@ -1346,7 +1296,7 @@ router.post('/paze/sessions', pazeCreateSessionRateLimit, createPazeSession);
  *               code: { type: string }
  *     responses:
  *       200:
- *         description: '{"pazeResponse": {...Paze sessions/review body, unchanged...}}'
+ *         description: '{"sessionId", "pazeResponse": {...Paze sessions/review body, without maskedCard paymentAccountReference, panExpirationMonth/Year or expirationMonth/Year...}}'
  *       404:
  *         description: Unknown session, or one another caller created
  *       409:
@@ -1377,9 +1327,10 @@ router.post('/paze/sessions/:sessionId/review', pazeSessionStepRateLimit, review
  *               transactionValue: { $ref: '#/components/schemas/PazeTransactionValue' }
  *               billingPreference: { type: string }
  *               merchantCategoryCode: { type: string, nullable: true, pattern: '^[0-9]{4}$', default: '5999' }
+ *               retained: { type: boolean, default: false, description: 'Retain the Spreedly payment method and provision a network token for it (payment_method.retained and provision_network_token), as the web flow does. A retried complete keeps the first value.' }
  *     responses:
  *       200:
- *         description: '{"paymentMethodToken", "paymentCardNetwork", "lastFour", "consumer", "billingAddress", "shippingAddress"}. The shipping address is also sent to Spreedly as the shipping_* fields.'
+ *         description: '{"sessionId", "paymentMethodToken", "paymentCardNetwork", "lastFour", "consumer", "billingAddress", "shippingAddress"}. The shipping address is also sent to Spreedly as the shipping_* fields.'
  *       400:
  *         description: Invalid request, or transactionType/transactionValue differs from the order
  *       404:

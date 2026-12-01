@@ -1,10 +1,10 @@
 import { createSign, randomUUID } from 'crypto';
 
 // The private_key_jwt client assertion Paze's /token endpoint takes, signed with the merchant's
-// Paze signing key. Shared by /paze/oauth/token and the backend-mediated session routes.
+// Paze signing key. Used by PazeClient.mintToken.
 
 const ASSERTION_LIFETIME_S = 1800; // Paze's limit
-// The SDK rejects larger tokens as malformed.
+// A bound on the token a checkout holds.
 export const MAX_TOKEN_BYTES = 8 * 1024;
 
 export interface ClientAssertionSettings {
@@ -48,7 +48,7 @@ export const tokenForm = (clientAssertion: string, sessionId: string): string =>
   }).toString();
 
 // The access_token from a /token response body, or undefined when it's missing, blank or too
-// large. Shared by /paze/oauth/token and PazeClient.mintToken, so both apply the same checks.
+// large. Used by PazeClient.mintToken.
 export const readAccessToken = (body: unknown): string | undefined => {
   const token =
     typeof body === 'object' && body !== null && !Array.isArray(body)

@@ -4,6 +4,7 @@ import {
   BackendError,
   PazeCheckoutService,
   SpreedlyApiError,
+  spreedlyPaymentMethodBody,
 } from '../../src/paze/checkoutService';
 import {
   deriveClientContext,
@@ -132,12 +133,15 @@ const setup = (
   options: {
     spreedly?: () => Promise<{ token: string }>;
     requestBudgetMs?: number;
+    now?: () => number;
   } = {}
 ) => {
   const paze = new FakePaze();
   const logs: PazeCallLog[] = [];
   const spreedlyBodies: Record<string, unknown>[] = [];
   const spreedlyTimeouts: number[] = [];
+  const spreedlyRetained: boolean[] = [];
+  const now = options.now;
   const client = new PazeClient({
     settings: {
       environment: 'cat',
@@ -152,14 +156,20 @@ const setup = (
     },
     transport: paze.transport,
     log: entry => logs.push(entry),
+    ...(now && { now }),
   });
-  const store = new PazeSessionStore({ ttlMs: 60_000, maxSessions: 100 });
+  const store = new PazeSessionStore({
+    ttlMs: 60 * 60_000,
+    maxSessions: 100,
+    ...(now && { now }),
+  });
   const service = new PazeCheckoutService({
     paze: client,
     store,
-    createPaymentMethod: async (body, { timeoutMs }) => {
+    createPaymentMethod: async (body, { timeoutMs, retained }) => {
       spreedlyBodies.push(body);
       spreedlyTimeouts.push(timeoutMs);
+      spreedlyRetained.push(retained);
       return options.spreedly ? options.spreedly() : { token: 'PMsynthetic1' };
     },
     client: {
@@ -172,12 +182,14 @@ const setup = (
     currencies: new Set(['USD']),
     requestBudgetMs: options.requestBudgetMs ?? 25_000,
     spreedlyTimeoutMs: 10_000,
+    ...(now && { now }),
   });
   return {
     paze,
     logs,
     spreedlyBodies,
     spreedlyTimeouts,
+    spreedlyRetained,
     client,
     store,
     service,
@@ -287,7 +299,7 @@ test.describe('Request bodies', () => {
     });
   });
 
-  test('review and complete each mint their own token and send the spec bodies', async () => {
+  test('review and complete reuse the token create minted and send the spec bodies', async () => {
     const { paze, service, spreedlyBodies } = setup();
     const { sessionId } = await service.createSession(CREATE_BODY, CALLER);
     const clientContext = deriveClientContext(KEY, sessionId);
@@ -297,8 +309,11 @@ test.describe('Request bodies', () => {
       { code: CODE },
       CALLER
     );
-    expect(review.pazeResponse).toEqual({
-      data: { maskedCard: { panLastFour: '1111' }, ewSID: 'ew-2' },
+    expect(review).toEqual({
+      sessionId,
+      pazeResponse: {
+        data: { maskedCard: { panLastFour: '1111' }, ewSID: 'ew-2' },
+      },
     });
     expect(bodyOf(paze.callsFor('review')[0]!)).toEqual({
       clientContext,
@@ -327,9 +342,14 @@ test.describe('Request bodies', () => {
         },
       },
     });
-    expect(paze.callsFor('token')).toHaveLength(3);
-    for (const token of paze.callsFor('token')) {
-      expect(new URLSearchParams(token.body).get('session_id')).toBe(sessionId);
+    expect(paze.callsFor('token')).toHaveLength(1);
+    expect(
+      new URLSearchParams(paze.callsFor('token')[0]!.body).get('session_id')
+    ).toBe(sessionId);
+    for (const step of ['create', 'review', 'complete']) {
+      expect(paze.callsFor(step)[0]!.headers.Authorization).toBe(
+        `Bearer ${ACCESS_TOKEN}`
+      );
     }
 
     expect(spreedlyBodies).toEqual([
@@ -375,6 +395,7 @@ test.describe('Request bodies', () => {
       CALLER
     );
     expect(result).toEqual({
+      sessionId,
       paymentMethodToken: 'PMsynthetic1',
       paymentCardNetwork: 'VISA',
       lastFour: '1111',
@@ -546,9 +567,13 @@ test.describe('Retries', () => {
   test('/token is retried once after a 5xx or a connection failure', async () => {
     const { paze, client } = setup();
     paze.scripts.token = [json(503, {})];
-    await expect(client.mintToken('s')).resolves.toBe(ACCESS_TOKEN);
+    await expect(client.mintToken('s')).resolves.toMatchObject({
+      value: ACCESS_TOKEN,
+    });
     paze.scripts.token = [new TransportError('refused', false)];
-    await expect(client.mintToken('s')).resolves.toBe(ACCESS_TOKEN);
+    await expect(client.mintToken('s')).resolves.toMatchObject({
+      value: ACCESS_TOKEN,
+    });
     paze.scripts.token = [json(500, {}), json(502, { error: 'bad' })];
     await expect(client.mintToken('s')).rejects.toMatchObject({
       step: 'token',
@@ -788,10 +813,24 @@ test.describe('Complete failures that leave the code unspent', () => {
     expect(result.paymentMethodToken).toBe('PMsynthetic1');
   };
 
-  test('a failed token mint', async () => {
-    await retryAfter(paze => {
-      paze.scripts.token = [json(400, { error: 'invalid_client' })];
-    }, PazeApiError);
+  test('a failed mint of a replacement token', async () => {
+    let now = 1_000_000;
+    const { paze, service, store } = setup({ now: () => now });
+    const { sessionId } = await service.createSession(CREATE_BODY, CALLER);
+    await service.reviewSession(sessionId, { code: CODE }, CALLER);
+    now += 300_000; // the held token has expired
+    paze.scripts.token = [json(400, { error: 'invalid_client' })];
+    await expect(
+      service.completeSession(sessionId, COMPLETE_BODY, CALLER)
+    ).rejects.toBeInstanceOf(PazeApiError);
+    expect(paze.callsFor('complete')).toHaveLength(0);
+    expect(store.get(sessionId, CALLER)?.status).toBe('REVIEWED');
+    const result = await service.completeSession(
+      sessionId,
+      COMPLETE_BODY,
+      CALLER
+    );
+    expect(result.paymentMethodToken).toBe('PMsynthetic1');
   });
 
   test("Paze's 429", async () => {
@@ -969,6 +1008,207 @@ test.describe('Matching the web flow', () => {
   });
 });
 
+test.describe('One access token per checkout', () => {
+  test('the token is held encrypted and dropped once the checkout completes', async () => {
+    const { service, store } = setup();
+    const { sessionId } = await service.createSession(CREATE_BODY, CALLER);
+    const record = store.get(sessionId, CALLER)!;
+    expect(record.accessToken).toBeDefined();
+    expect(JSON.stringify(record)).not.toContain(ACCESS_TOKEN);
+
+    await service.completeSession(sessionId, COMPLETE_BODY, CALLER);
+    expect(store.get(sessionId, CALLER)?.accessToken).toBeUndefined();
+  });
+
+  test('a failed create or complete drops the token', async () => {
+    const { paze, service, store } = setup();
+    paze.scripts.complete = [json(400, { reason: 'CODE_EXPIRED' })];
+    const { sessionId } = await service.createSession(CREATE_BODY, CALLER);
+    await expect(
+      service.completeSession(sessionId, COMPLETE_BODY, CALLER)
+    ).rejects.toBeInstanceOf(PazeApiError);
+    expect(store.get(sessionId, CALLER)?.status).toBe('FAILED');
+    expect(store.get(sessionId, CALLER)?.accessToken).toBeUndefined();
+  });
+
+  test('a Spreedly failure after complete drops the token, and the retry mints none', async () => {
+    let fail = true;
+    const { paze, service, store } = setup({
+      spreedly: async () => {
+        if (fail) throw new Error('Spreedly unavailable');
+        return { token: 'PMsynthetic2' };
+      },
+    });
+    const { sessionId } = await service.createSession(CREATE_BODY, CALLER);
+    await expect(
+      service.completeSession(sessionId, COMPLETE_BODY, CALLER)
+    ).rejects.toMatchObject({ status: 502 });
+    expect(store.get(sessionId, CALLER)?.accessToken).toBeUndefined();
+    fail = false;
+    await service.completeSession(sessionId, COMPLETE_BODY, CALLER);
+    expect(paze.callsFor('token')).toHaveLength(1);
+  });
+
+  test('a token about to expire is replaced before the call, and the new one is kept', async () => {
+    let now = 1_000_000;
+    const { paze, service } = setup({ now: () => now });
+    const { sessionId } = await service.createSession(CREATE_BODY, CALLER);
+    now += 275_000; // 25 s left on the 300 s token
+    await service.reviewSession(sessionId, { code: CODE }, CALLER);
+    await service.completeSession(sessionId, COMPLETE_BODY, CALLER);
+    expect(paze.callsFor('token')).toHaveLength(2);
+    expect(paze.callsFor('review')).toHaveLength(1);
+  });
+
+  test('a 401 on a held token mints a new one, which complete then reuses', async () => {
+    const { paze, service } = setup();
+    const { sessionId } = await service.createSession(CREATE_BODY, CALLER);
+    paze.scripts.review = [json(401, {})];
+    await service.reviewSession(sessionId, { code: CODE }, CALLER);
+    await service.completeSession(sessionId, COMPLETE_BODY, CALLER);
+    expect(paze.callsFor('token')).toHaveLength(2);
+    expect(paze.callsFor('review')).toHaveLength(2);
+    expect(paze.callsFor('complete')).toHaveLength(1);
+  });
+
+  test('a token without expires_in is reused until Paze answers 401', async () => {
+    let now = 1_000_000;
+    const { paze, service } = setup({ now: () => now });
+    paze.defaults.token = () => json(200, { access_token: ACCESS_TOKEN });
+    const { sessionId } = await service.createSession(CREATE_BODY, CALLER);
+    now += 1_800_000;
+    await service.completeSession(sessionId, COMPLETE_BODY, CALLER);
+    expect(paze.callsFor('token')).toHaveLength(1);
+  });
+
+  test('expires_in may be a numeric string', async () => {
+    const { paze, client } = setup({ now: () => 1_000_000 });
+    paze.defaults.token = () =>
+      json(200, { access_token: ACCESS_TOKEN, expires_in: '300' });
+    await expect(client.mintToken('s')).resolves.toEqual({
+      value: ACCESS_TOKEN,
+      expiresAt: 1_300_000,
+    });
+  });
+});
+
+test.describe('Review body for the app', () => {
+  test("the masked card's PAR and expiry are removed, the display fields kept", async () => {
+    const { paze, service } = setup();
+    const maskedCard = {
+      panLastFour: '1111',
+      paymentCardNetwork: 'VISA',
+      paymentAccountReference: 'PAR-SYNTHETIC',
+      panExpirationMonth: '12',
+      panExpirationYear: '2030',
+      expirationMonth: '12',
+      expirationYear: '2030',
+    };
+    const consumer = { fullName: 'Pat Example', emailAddress: EMAIL };
+    paze.scripts.review = [
+      json(200, { data: { maskedCard, consumer, ewSID: 'ew-2' } }),
+    ];
+    const { sessionId } = await service.createSession(CREATE_BODY, CALLER);
+    const review = await service.reviewSession(
+      sessionId,
+      { code: CODE },
+      CALLER
+    );
+    expect(review.pazeResponse).toEqual({
+      data: {
+        maskedCard: { panLastFour: '1111', paymentCardNetwork: 'VISA' },
+        consumer,
+        ewSID: 'ew-2',
+      },
+    });
+  });
+
+  test('a review body without a data wrapper is trimmed too', async () => {
+    const { paze, service } = setup();
+    paze.scripts.review = [
+      json(200, {
+        maskedCard: { panLastFour: '1111', paymentAccountReference: 'PAR-X' },
+      }),
+    ];
+    const { sessionId } = await service.createSession(CREATE_BODY, CALLER);
+    const review = await service.reviewSession(
+      sessionId,
+      { code: CODE },
+      CALLER
+    );
+    expect(review.pazeResponse).toEqual({
+      maskedCard: { panLastFour: '1111' },
+    });
+  });
+});
+
+test.describe('Retained payment methods', () => {
+  test('retained defaults to false and true is passed to Spreedly', async () => {
+    const { service, spreedlyRetained } = setup();
+    const first = await service.createSession(CREATE_BODY, CALLER);
+    await service.completeSession(first.sessionId, COMPLETE_BODY, CALLER);
+    const second = await service.createSession(CREATE_BODY, CALLER);
+    await service.completeSession(
+      second.sessionId,
+      { ...COMPLETE_BODY, retained: true },
+      CALLER
+    );
+    expect(spreedlyRetained).toEqual([false, true]);
+  });
+
+  test('a retained payment method also asks for a network token', () => {
+    const token = { source: 'paze' };
+    expect(spreedlyPaymentMethodBody(token, true)).toEqual({
+      payment_method: {
+        third_party_network_token: token,
+        retained: true,
+        provision_network_token: true,
+      },
+    });
+    expect(spreedlyPaymentMethodBody(token, false)).toEqual({
+      payment_method: { third_party_network_token: token },
+    });
+  });
+
+  test('a non-boolean retained answers 400 before Paze is called', async () => {
+    const { paze, service } = setup();
+    const { sessionId } = await service.createSession(CREATE_BODY, CALLER);
+    await expect(
+      service.completeSession(
+        sessionId,
+        { ...COMPLETE_BODY, retained: 'yes' },
+        CALLER
+      )
+    ).rejects.toMatchObject({ status: 400 });
+    expect(paze.callsFor('complete')).toHaveLength(0);
+  });
+
+  test("a retried complete keeps the first complete's retained choice", async () => {
+    let fail = true;
+    const { service, spreedlyRetained } = setup({
+      spreedly: async () => {
+        if (fail) throw new Error('Spreedly unavailable');
+        return { token: 'PMsynthetic2' };
+      },
+    });
+    const { sessionId } = await service.createSession(CREATE_BODY, CALLER);
+    await expect(
+      service.completeSession(
+        sessionId,
+        { ...COMPLETE_BODY, retained: true },
+        CALLER
+      )
+    ).rejects.toMatchObject({ status: 502 });
+    fail = false;
+    await service.completeSession(
+      sessionId,
+      { ...COMPLETE_BODY, retained: false },
+      CALLER
+    );
+    expect(spreedlyRetained).toEqual([true, true]);
+  });
+});
+
 test.describe('Logging', () => {
   test('one structured log per call, with no secrets or contact details', async () => {
     const { logs, service } = setup();
@@ -979,10 +1219,14 @@ test.describe('Logging', () => {
     expect(logs.map(log => log.step)).toEqual([
       'token',
       'create',
-      'token',
       'review',
-      'token',
       'complete',
+    ]);
+    expect(logs.map(log => log.token_reused)).toEqual([
+      undefined,
+      undefined,
+      true,
+      true,
     ]);
     for (const log of logs) {
       expect(log).toMatchObject({

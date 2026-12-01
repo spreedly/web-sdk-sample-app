@@ -73,11 +73,24 @@ export interface SpreedlyPaymentMethod {
 }
 
 // Creates the payment method from the third_party_network_token body, giving up after
-// `timeoutMs`. Throws on failure.
+// `timeoutMs`. `retained` asks Spreedly to retain it and provision a network token for it, as the
+// web flow's retain option does. Throws on failure.
 export type CreateSpreedlyPaymentMethod = (
   thirdPartyNetworkToken: Record<string, unknown>,
-  options: { timeoutMs: number }
+  options: { timeoutMs: number; retained: boolean }
 ) => Promise<SpreedlyPaymentMethod>;
+
+// The POST /v1/payment_methods.json body. A retained Paze payment method also gets a network
+// token, as the web flow's retain option sends to /paze-payment-method.
+export const spreedlyPaymentMethodBody = (
+  thirdPartyNetworkToken: Record<string, unknown>,
+  retained: boolean
+): { payment_method: Record<string, unknown> } => ({
+  payment_method: {
+    third_party_network_token: thirdPartyNetworkToken,
+    ...(retained && { retained: true, provision_network_token: true }),
+  },
+});
 
 export interface CheckoutServiceDeps {
   paze: PazeClient;
@@ -148,6 +161,16 @@ const readTransactionType = (value: unknown): PazeTransactionType => {
   return value as PazeTransactionType;
 };
 
+// The app's retain choice on complete: a boolean, or absent for false.
+const readRetained = (body: unknown): boolean => {
+  const retained = isObject(body) ? body.retained : undefined;
+  if (retained === undefined || retained === null) return false;
+  if (typeof retained !== 'boolean') {
+    throw new BackendError(400, 'retained is invalid');
+  }
+  return retained;
+};
+
 const readCode = (body: unknown): string => {
   const code = isObject(body) ? body.code : undefined;
   if (typeof code !== 'string' || !CODE_PATTERN.test(code)) {
@@ -213,11 +236,38 @@ const shippingAddressOf = (
     ? readAddress(data.consumer.shippingAddress)
     : undefined);
 
+// Paze approved relaying the review's display fields (card network, last four, addresses and
+// contact) to the app. The masked card's PAR and expiry stay on the backend.
+const REVIEW_WITHHELD_CARD_FIELDS = [
+  'paymentAccountReference',
+  'panExpirationMonth',
+  'panExpirationYear',
+  'expirationMonth',
+  'expirationYear',
+] as const;
+
+const withoutWithheldCardFields = (value: unknown): unknown => {
+  if (!isObject(value) || !isObject(value.maskedCard)) return value;
+  const maskedCard = { ...value.maskedCard };
+  for (const field of REVIEW_WITHHELD_CARD_FIELDS) delete maskedCard[field];
+  return { ...value, maskedCard };
+};
+
+// The sessions/review body as the app gets it: Paze's own body, without the withheld card fields.
+export const reviewForApp = (
+  response: Record<string, unknown>
+): Record<string, unknown> => {
+  const top = withoutWithheldCardFields(response) as Record<string, unknown>;
+  return isObject(top.data)
+    ? { ...top, data: withoutWithheldCardFields(top.data) }
+    : top;
+};
+
 // The display-safe part of a sessions/complete response. Never the network token, its expiry,
 // the PAR, dynamicData or the ECI.
 export const displayFields = (
   data: Record<string, unknown>
-): Omit<CompleteResult, 'paymentMethodToken'> => {
+): Omit<CompleteResult, 'paymentMethodToken' | 'sessionId'> => {
   const maskedCard = isObject(data.maskedCard) ? data.maskedCard : {};
   const consumerRaw = isObject(data.consumer) ? data.consumer : {};
   const lastFour = stringField(
@@ -363,7 +413,7 @@ export class PazeCheckoutService {
     };
 
     // Recorded first, so the store's size limit applies before Paze is called.
-    this.deps.store.create({
+    const record = this.deps.store.create({
       sessionId,
       callerKey,
       environment: this.deps.paze.environment,
@@ -377,12 +427,12 @@ export class PazeCheckoutService {
         'create',
         sessionId,
         data,
-        deadline
+        deadline,
+        this.deps.store.tokenHolder(record)
       );
       checkoutUrl = this.readCheckoutUrl(response);
     } catch (error) {
-      const record = this.deps.store.get(sessionId, callerKey);
-      if (record) this.deps.store.update(record, { status: 'FAILED' });
+      this.deps.store.update(record, { status: 'FAILED' });
       throw error;
     }
     return { sessionId, checkoutUrl };
@@ -423,7 +473,7 @@ export class PazeCheckoutService {
     sessionId: string,
     body: unknown,
     callerKey: string
-  ): Promise<{ pazeResponse: Record<string, unknown> }> {
+  ): Promise<{ sessionId: string; pazeResponse: Record<string, unknown> }> {
     const deadline = this.deadline();
     const code = readCode(body);
     this.findSession(sessionId, callerKey);
@@ -437,7 +487,8 @@ export class PazeCheckoutService {
         'review',
         sessionId,
         { sessionId, code },
-        deadline
+        deadline,
+        this.deps.store.tokenHolder(record)
       );
       // Checked again in case the record changed (or expired) while Paze answered.
       if (record.status === 'CREATED' || record.status === 'REVIEWED') {
@@ -448,7 +499,7 @@ export class PazeCheckoutService {
             shippingAddressOf(responseData) ?? record.reviewShippingAddress,
         });
       }
-      return { pazeResponse: response };
+      return { sessionId, pazeResponse: reviewForApp(response) };
     });
   }
 
@@ -471,6 +522,7 @@ export class PazeCheckoutService {
         throw new BackendError(409, 'session can no longer be completed');
       }
       const data = this.completeData(record, body);
+      const retained = readRetained(body);
 
       const previousStatus = record.status;
       this.deps.store.update(record, { status: 'COMPLETING' });
@@ -480,7 +532,8 @@ export class PazeCheckoutService {
           'complete',
           sessionId,
           data,
-          deadline
+          deadline,
+          this.deps.store.tokenHolder(record)
         ));
       } catch (error) {
         // Paze answered the complete, so the code is spent: this session is done and the app
@@ -503,9 +556,9 @@ export class PazeCheckoutService {
       const payloadId = stringField(responseData.payloadId, 256);
       this.deps.store.update(record, {
         pending: {
-          encryptedSecuredPayload:
-            this.deps.store.encryptPayload(securedPayload),
+          encryptedSecuredPayload: this.deps.store.encrypt(securedPayload),
           payloadId,
+          retained,
           display: displayFields(responseData),
         },
       });
@@ -600,7 +653,7 @@ export class PazeCheckoutService {
       paymentMethod = await this.deps.createPaymentMethod(
         {
           certificate_token: this.deps.certificateToken,
-          secured_payload: this.deps.store.decryptPayload(
+          secured_payload: this.deps.store.decrypt(
             pending.encryptedSecuredPayload
           ),
           session_id: record.sessionId,
@@ -608,7 +661,7 @@ export class PazeCheckoutService {
           source: 'paze',
           ...spreedlyShippingFields(pending.display.shippingAddress),
         },
-        { timeoutMs }
+        { timeoutMs, retained: pending.retained }
       );
     } catch (error) {
       console.warn(
@@ -629,6 +682,7 @@ export class PazeCheckoutService {
     }
 
     const result: CompleteResult = {
+      sessionId: record.sessionId,
       paymentMethodToken: paymentMethod.token,
       ...pending.display,
     };

@@ -1,9 +1,11 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'crypto';
+import type { PazeAccessToken, PazeTokenHolder } from './pazeClient';
 
 // One record per Paze checkout, keyed by sessionId. The sample backend has no database, so the
 // records live in memory, as the PayPal demo's do: a restart loses them. The Paze calls still work
-// after a restart, because clientContext is derived from sessionId; only the duplicate-complete
-// check and the stored payment method token are lost. Merchants keep this in their order store.
+// after a restart, because clientContext is derived from sessionId and a lost access token is
+// minted again; only the duplicate-complete check and the stored payment method token are lost.
+// Merchants keep this in their order store, with the access token encrypted and never logged.
 
 export type PazeSessionStatus =
   | 'CREATED'
@@ -20,6 +22,7 @@ export interface TransactionValue {
 }
 
 export interface CompleteResult {
+  sessionId: string;
   paymentMethodToken: string;
   paymentCardNetwork?: string;
   lastFour?: string;
@@ -34,7 +37,15 @@ export interface CompleteResult {
 export interface PendingPaymentMethod {
   encryptedSecuredPayload: Buffer;
   payloadId?: string | undefined;
-  display: Omit<CompleteResult, 'paymentMethodToken'>;
+  // The first complete's retained choice, so a retry creates the same payment method.
+  retained: boolean;
+  display: Omit<CompleteResult, 'paymentMethodToken' | 'sessionId'>;
+}
+
+// The checkout's Paze access token, encrypted, from create until Paze has answered complete.
+export interface HeldAccessToken {
+  encrypted: Buffer;
+  expiresAt?: number | undefined;
 }
 
 export interface PazeSessionRecord {
@@ -48,6 +59,7 @@ export interface PazeSessionRecord {
   // The shipping address from sessions/review, used when complete's response has none.
   reviewShippingAddress?: Record<string, string> | undefined;
   status: PazeSessionStatus;
+  accessToken?: HeldAccessToken | undefined;
   pending?: PendingPaymentMethod | undefined;
   result?: CompleteResult;
   createdAt: number;
@@ -70,9 +82,9 @@ export class SessionStoreFullError extends Error {
 export class PazeSessionStore {
   private readonly records = new Map<string, PazeSessionRecord>();
   private readonly locks = new Map<string, Promise<unknown>>();
-  // Encrypts securedPayload while a session waits for a Spreedly retry. A process-local key is
-  // enough: the records themselves don't outlive the process.
-  private readonly payloadKey = randomBytes(32);
+  // Encrypts the access token and a securedPayload waiting for a Spreedly retry. A process-local
+  // key is enough: the records themselves don't outlive the process.
+  private readonly key = randomBytes(32);
   private readonly now: () => number;
 
   constructor(private readonly options: SessionStoreOptions) {
@@ -110,6 +122,38 @@ export class PazeSessionStore {
 
   update(record: PazeSessionRecord, changes: Partial<PazeSessionRecord>): void {
     Object.assign(record, changes, { updatedAt: this.now() });
+    // Once Paze has answered complete, or the session has ended, the token has no further use.
+    if (!this.needsToken(record)) record.accessToken = undefined;
+  }
+
+  // The record's access token for PazeClient.callSession. Nothing is kept once the session no
+  // longer calls Paze.
+  tokenHolder(record: PazeSessionRecord): PazeTokenHolder {
+    return {
+      get: (): PazeAccessToken | undefined => {
+        const held = record.accessToken;
+        if (!held || !this.needsToken(record)) return undefined;
+        return {
+          value: this.decrypt(held.encrypted),
+          ...(held.expiresAt !== undefined && { expiresAt: held.expiresAt }),
+        };
+      },
+      set: (token: PazeAccessToken): void => {
+        if (!this.needsToken(record)) return;
+        record.accessToken = {
+          encrypted: this.encrypt(token.value),
+          ...(token.expiresAt !== undefined && { expiresAt: token.expiresAt }),
+        };
+      },
+    };
+  }
+
+  private needsToken(record: PazeSessionRecord): boolean {
+    return (
+      record.status !== 'COMPLETED' &&
+      record.status !== 'FAILED' &&
+      record.pending === undefined
+    );
   }
 
   // Runs `task` after any earlier task for the same session, so two completes never overlap.
@@ -124,20 +168,17 @@ export class PazeSessionStore {
     }
   }
 
-  encryptPayload(securedPayload: string): Buffer {
+  encrypt(value: string): Buffer {
     const iv = randomBytes(12);
-    const cipher = createCipheriv('aes-256-gcm', this.payloadKey, iv);
-    const body = Buffer.concat([
-      cipher.update(securedPayload, 'utf8'),
-      cipher.final(),
-    ]);
+    const cipher = createCipheriv('aes-256-gcm', this.key, iv);
+    const body = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
     return Buffer.concat([iv, cipher.getAuthTag(), body]);
   }
 
-  decryptPayload(encrypted: Buffer): string {
+  decrypt(encrypted: Buffer): string {
     const decipher = createDecipheriv(
       'aes-256-gcm',
-      this.payloadKey,
+      this.key,
       encrypted.subarray(0, 12)
     );
     decipher.setAuthTag(encrypted.subarray(12, 28));

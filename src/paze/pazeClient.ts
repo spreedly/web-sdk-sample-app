@@ -7,8 +7,10 @@ import {
 import { deriveClientContext } from './clientContext';
 import { Transport, TransportError, TransportResponse } from './transport';
 
-// Every call the backend makes to Paze: a fresh /token before each session call, then
-// sessions/create, review or complete. Tokens are held only for the call they were minted for.
+// Every call the backend makes to Paze: /token, then sessions/create, review or complete. Paze's
+// best practice is one access token per checkout, so a caller that passes a PazeTokenHolder gets
+// the token create minted reused for review and complete. A new one is minted only when the held
+// one is about to expire or Paze answers 401.
 
 export type PazeEnvironment = 'cat' | 'uat' | 'production';
 
@@ -54,6 +56,21 @@ const SESSION_PATHS: Record<Exclude<PazeStep, 'token'>, string> = {
 
 // A call isn't started with less time than this left before the route's deadline.
 const MIN_CALL_MS = 1_000;
+// A held token this close to its expiry is replaced before the call rather than after a 401.
+const TOKEN_REFRESH_MARGIN_MS = 30_000;
+
+export interface PazeAccessToken {
+  value: string;
+  // ms since the epoch, from /token's expires_in. Unset when Paze gave none: the token is then
+  // used until Paze answers 401.
+  expiresAt?: number | undefined;
+}
+
+// Where a checkout keeps its access token between create, review and complete.
+export interface PazeTokenHolder {
+  get(): PazeAccessToken | undefined;
+  set(token: PazeAccessToken): void;
+}
 
 // Paze answered with an error status. Its status and body go back to the app unchanged.
 export class PazeApiError extends Error {
@@ -102,6 +119,8 @@ export interface PazeCallLog {
   ewSID?: string;
   outcome: 'ok' | 'http_error' | 'transport_error';
   reauthenticated?: boolean;
+  // The session call used the checkout's held token rather than one minted for it.
+  token_reused?: boolean;
 }
 
 export interface PazeClientSettings {
@@ -135,6 +154,18 @@ const parseJson = (body: Buffer): unknown => {
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
+
+// /token's expires_in, in seconds, as a number or a numeric string.
+const readExpiresInMs = (body: unknown): number | undefined => {
+  const raw = isObject(body) ? body.expires_in : undefined;
+  const seconds =
+    typeof raw === 'number'
+      ? raw
+      : typeof raw === 'string' && /^\d{1,9}$/.test(raw)
+        ? Number(raw)
+        : NaN;
+  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : undefined;
+};
 
 const readEwSID = (
   body: unknown,
@@ -170,16 +201,24 @@ export class PazeClient {
   }
 
   // sessions/create, review or complete, with `data` as the request's data object. `deadline`
-  // (ms since the epoch) bounds every call this makes, token mints included.
+  // (ms since the epoch) bounds every call this makes, token mints included. With `tokens`, the
+  // checkout's held token is used when it's still good, and any token minted here is kept there.
+  // Without it, a token is minted for this call alone.
   async callSession(
     step: Exclude<PazeStep, 'token'>,
     sessionId: string,
     data: Record<string, unknown>,
-    deadline?: number
+    deadline?: number,
+    tokens?: PazeTokenHolder
   ): Promise<PazeSessionResponse> {
     const clientContext = this.clientContextFor(sessionId);
     const body = JSON.stringify({ clientContext, data });
-    let token = await this.mintToken(sessionId, deadline);
+    let token = this.heldToken(tokens);
+    let tokenReused = token !== undefined;
+    if (!token) {
+      token = await this.mintToken(sessionId, deadline);
+      tokens?.set(token);
+    }
     let reauthenticated = false;
     let attempt = 0;
     // Whether any request for this step may have reached Paze.
@@ -200,7 +239,7 @@ export class PazeClient {
         response = await this.deps.transport({
           url: `${origin}${SESSION_PATHS[step]}`,
           headers: {
-            Authorization: `Bearer ${token}`,
+            Authorization: `Bearer ${token.value}`,
             'Content-Type': 'application/json',
             Accept: 'application/json',
           },
@@ -240,13 +279,16 @@ export class PazeClient {
         origin,
         ok ? 'ok' : 'http_error',
         ewSID,
-        reauthenticated
+        reauthenticated,
+        tokenReused
       );
 
       // A 401 gets one new token and one more try on the same origin.
       if (response.status === 401 && !reauthenticated) {
         reauthenticated = true;
+        tokenReused = false;
         token = await this.mintToken(sessionId, deadline);
+        tokens?.set(token);
         i--;
         continue;
       }
@@ -269,9 +311,24 @@ export class PazeClient {
     return deadline === undefined ? undefined : deadline - this.now();
   }
 
-  // A new token for each Paze call, bound to the checkout's sessionId. Retried once after a
-  // connection failure or a 5xx.
-  async mintToken(sessionId: string, deadline?: number): Promise<string> {
+  private heldToken(tokens?: PazeTokenHolder): PazeAccessToken | undefined {
+    const held = tokens?.get();
+    if (!held) return undefined;
+    if (
+      held.expiresAt !== undefined &&
+      held.expiresAt - this.now() < TOKEN_REFRESH_MARGIN_MS
+    ) {
+      return undefined;
+    }
+    return held;
+  }
+
+  // A new token bound to the checkout's sessionId, which Paze requires on /token. Retried once
+  // after a connection failure or a 5xx.
+  async mintToken(
+    sessionId: string,
+    deadline?: number
+  ): Promise<PazeAccessToken> {
     const { settings } = this.deps;
     for (let attempt = 1; attempt <= 2; attempt++) {
       const timeoutMs = this.timeLeft(deadline);
@@ -326,7 +383,14 @@ export class PazeClient {
       if (!accessToken) {
         throw new PazeInvalidResponseError('token', 'no usable access_token');
       }
-      return accessToken;
+      // Counted from when the request was sent, so the held token never outlives Paze's.
+      const expiresInMs = readExpiresInMs(parsed);
+      return {
+        value: accessToken,
+        ...(expiresInMs !== undefined && {
+          expiresAt: startedAt + expiresInMs,
+        }),
+      };
     }
     throw new PazeUnavailableError('token', false);
   }
@@ -340,7 +404,8 @@ export class PazeClient {
     origin: string,
     outcome: PazeCallLog['outcome'],
     ewSID?: string,
-    reauthenticated?: boolean
+    reauthenticated?: boolean,
+    tokenReused?: boolean
   ): void {
     this.deps.log({
       event: 'paze_call',
@@ -353,6 +418,7 @@ export class PazeClient {
       ...(ewSID && { ewSID }),
       outcome,
       ...(reauthenticated && { reauthenticated }),
+      ...(tokenReused && { token_reused: true }),
     });
   }
 }
