@@ -674,7 +674,15 @@ router.get('/ppcp/config', getPPCPConfig);
  * @swagger
  * /api/v1/ppcp/orders:
  *   post:
- *     description: (PPCP interim spike) Create a PayPal order via Orders V2 (sandbox, direct). Returns the PayPal order incl. id.
+ *     description: >
+ *       (PPCP interim spike) Create a PayPal order via Orders V2 (sandbox, direct). Returns PayPal's
+ *       create-order response unchanged, including id.
+ *       Web clients send no funding_source and get the same order as before.
+ *       The iOS and Android SDK demos send funding_source. VENMO gets payment_source.venmo with
+ *       the app's return_url and cancel_url and app_switch_context source NATIVE_APP.
+ *       PAYPAL, PAY_LATER and CREDIT get payment_source.paypal with payment_method_selected
+ *       (PAYPAL, PAYPAL_PAY_LATER or PAYPAL_CREDIT); PayPal then answers PAYER_ACTION_REQUIRED
+ *       rather than CREATED. Every funding_source order gets a new PayPal-Request-Id.
  *     tags: [PPCP]
  *     produces:
  *       - application/json
@@ -700,13 +708,46 @@ router.get('/ppcp/config', getPPCPConfig);
  *               description: True when the buyer will be navigated away, so PayPal needs somewhere to send them back to (default false)
  *             return_url:
  *               type: string
- *               description: Where PayPal sends the buyer after approval. Any absolute URL, including a mobile deep link such as myapp://paypalreturn. Supplying it also turns on the redirect behaviour. Defaults to this app's spike page.
+ *               description: >
+ *                 Where PayPal sends the buyer after approval. Any absolute URL, including a mobile
+ *                 deep link such as myapp://paypalreturn. Supplying it also turns on the redirect
+ *                 behaviour. Defaults to this app's spike page.
+ *                 For VENMO it's required: a valid absolute URL (not javascript:, data:, vbscript:
+ *                 or file:), passed to PayPal as sent, with no default. Guidance, not checked by
+ *                 the server: on iOS an https Universal Link on the app's verified Associated
+ *                 Domain; on Android an https App Link on the app's verified host, or the
+ *                 <applicationId>.paypal:// scheme.
  *             cancel_url:
  *               type: string
- *               description: Where PayPal sends the buyer if they back out. Falls back to return_url when only that is given, then to this app's spike page.
+ *               description: >
+ *                 Where PayPal sends the buyer if they back out. Falls back to return_url when only
+ *                 that is given, then to this app's spike page.
+ *                 For VENMO it's required, with the same rules as return_url and no fallback.
+ *             funding_source:
+ *               type: string
+ *               enum: [PAYPAL, PAY_LATER, CREDIT, VENMO]
+ *               description: >
+ *                 Sent by the mobile SDK demos; web clients leave it out. Matched in any case,
+ *                 after trimming. VENMO builds a Venmo order. PAYPAL, PAY_LATER and CREDIT set
+ *                 payment_method_selected to PAYPAL, PAYPAL_PAY_LATER and PAYPAL_CREDIT. Any other
+ *                 value is treated as absent.
+ *             client_metadata_id:
+ *               type: string
+ *               pattern: '^[A-Za-z0-9_-]{1,64}$'
+ *               description: >
+ *                 The device Client Metadata ID the mobile SDK collected. Sent to PayPal as the
+ *                 PayPal-Client-Metadata-Id header, for every funding source. A value that doesn't
+ *                 match the pattern is dropped and the order still goes ahead.
+ *             sdk_session:
+ *               type: boolean
+ *               description: Sent by the mobile SDK demos. Accepted and ignored.
  *     responses:
  *       200:
  *         description: Order created
+ *       400:
+ *         description: >
+ *           A VENMO order with a missing, empty, invalid or unsafe return_url or cancel_url.
+ *           PayPal isn't called.
  *       500:
  *         description: Error creating order
  */
@@ -716,7 +757,10 @@ router.post('/ppcp/orders', createPPCPOrder);
  * @swagger
  * /api/v1/ppcp/orders/{orderId}/capture:
  *   post:
- *     description: (PPCP interim spike) Capture an approved PayPal order via Orders V2 (sandbox, direct).
+ *     description: >
+ *       (PPCP interim spike) Capture an approved PayPal order via Orders V2 (sandbox, direct). Works
+ *       the same for every funding source. Each call sends PayPal a new PayPal-Request-Id; a
+ *       repeated capture of the same order fails at PayPal with ORDER_ALREADY_CAPTURED.
  *     tags: [PPCP]
  *     produces:
  *       - application/json

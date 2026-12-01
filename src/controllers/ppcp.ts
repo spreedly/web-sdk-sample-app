@@ -44,6 +44,49 @@ const handleError = (error: unknown, res: Response): void => {
     .json(apiError.response?.data || { error: (error as Error).message });
 };
 
+// The headers on every Orders V2 and Vault call. `idempotent` adds a fresh PayPal-Request-Id,
+// which PayPal wants when the body carries a payment_source. A new id is made per call, so a
+// client that retries gets a new id: it doesn't make the retry safe.
+const paypalHeaders = (accessToken: string, idempotent = false) => ({
+  Authorization: `Bearer ${accessToken}`,
+  'Content-Type': 'application/json',
+  'PayPal-Partner-Attribution-Id': PAYPAL_PARTNER_ATTRIBUTION_ID,
+  ...(idempotent ? { 'PayPal-Request-Id': randomUUID() } : {}),
+});
+
+// The mobile SDKs (PayPal Mobile SDK v3) say which button the buyer tapped. Web clients don't
+// send funding_source. Matched after trimming, in any case; anything else counts as absent.
+type FundingSource = 'PAYPAL' | 'PAY_LATER' | 'CREDIT' | 'VENMO';
+const FUNDING_SOURCES: readonly FundingSource[] = [
+  'PAYPAL',
+  'PAY_LATER',
+  'CREDIT',
+  'VENMO',
+];
+const fundingSource = (value: unknown): FundingSource | null => {
+  if (typeof value !== 'string') return null;
+  const upper = value.trim().toUpperCase();
+  return (FUNDING_SOURCES as readonly string[]).includes(upper)
+    ? (upper as FundingSource)
+    : null;
+};
+
+// PayPal SDK v3 has no client-side way to pick Pay Later or Credit: the order says which one.
+// PAYPAL is sent too, so no mobile source relies on PayPal's default.
+const PAYMENT_METHOD_SELECTED: Partial<Record<FundingSource, string>> = {
+  PAYPAL: 'PAYPAL',
+  PAY_LATER: 'PAYPAL_PAY_LATER',
+  CREDIT: 'PAYPAL_CREDIT',
+};
+
+// The device id the mobile SDKs collect for PayPal's risk checks. Anything that doesn't match
+// is dropped without failing the order.
+const CLIENT_METADATA_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const clientMetadataIdHeader = (value: unknown): Record<string, string> =>
+  typeof value === 'string' && CLIENT_METADATA_ID.test(value)
+    ? { 'PayPal-Client-Metadata-Id': value }
+    : {};
+
 // Exchange client id/secret for a PayPal OAuth access token
 export const getPayPalAccessToken = async (): Promise<string> => {
   assertPPCPConfigured();
@@ -76,8 +119,17 @@ export const getPPCPConfig = async (_req: Request, res: Response): Promise<void>
 };
 
 // POST /api/v1/ppcp/orders
-// body: { amount?, currency_code?, intent?, redirect?, return_url?, cancel_url? }
+// body: { amount?, currency_code?, intent?, redirect?, return_url?, cancel_url?,
+//         funding_source?, client_metadata_id?, sdk_session? }
 // Create a PayPal order (Orders V2). The SDK's createOrder() maps the response to { orderId: id }.
+// The body PayPal gets depends on funding_source:
+// - VENMO (mobile): payment_source.venmo with the app's return_url and cancel_url, which are
+//   required, and app_switch_context NATIVE_APP. The URLs are the only way back to the app.
+// - PAYPAL, PAY_LATER, CREDIT (mobile): payment_source.paypal with payment_method_selected, plus
+//   return / cancel URLs under the same rule as web.
+// - absent or unknown (web): payment_source.paypal with return / cancel URLs only when the buyer
+//   is navigated away (redirect, or a return_url is sent); otherwise no payment_source.
+// client_metadata_id goes to PayPal as PayPal-Client-Metadata-Id. sdk_session is ignored.
 export const createPPCPOrder = async (
   req: Request,
   res: Response
@@ -90,7 +142,37 @@ export const createPPCPOrder = async (
     // Where PayPal sends the buyer afterwards. Mobile passes a deep link; web omits both.
     return_url,
     cancel_url,
+    funding_source,
+    client_metadata_id,
   } = req.body || {};
+  const source = fundingSource(funding_source);
+  const isVenmo = source === 'VENMO';
+  const paymentMethodSelected = source
+    ? PAYMENT_METHOD_SELECTED[source]
+    : undefined;
+
+  // Venmo returns the buyer only to the URLs on the order, so both are required and are never
+  // replaced with this app's web pages. Checked before any PayPal call.
+  let venmoReturn: string | null = null;
+  let venmoCancel: string | null = null;
+  if (isVenmo) {
+    if (!return_url || !cancel_url) {
+      res.status(400).json({
+        error: 'return_url and cancel_url are required for Venmo orders',
+      });
+      return;
+    }
+    venmoReturn = callerUrl(return_url);
+    venmoCancel = callerUrl(cancel_url);
+    if (!venmoReturn || !venmoCancel) {
+      res.status(400).json({
+        error:
+          'return_url and cancel_url must be valid absolute URLs for Venmo orders',
+      });
+      return;
+    }
+  }
+
   try {
     const accessToken = await getPayPalAccessToken();
     const origin = req.headers.origin || `${req.protocol}://${req.get('host')}`;
@@ -106,32 +188,52 @@ export const createPPCPOrder = async (
       ],
     };
 
-    // Only send a return URL when the buyer is navigated away. In a popup PayPal talks back to
-    // the opener, and adding a payment_source block makes PayPal answer PAYER_ACTION_REQUIRED
-    // instead of CREATED.
-    const callerReturn = callerUrl(return_url);
-    const callerCancel = callerUrl(cancel_url);
-    if (redirect || callerReturn) {
+    if (isVenmo) {
+      // The body PayPal's iOS and Android Venmo guides show for VenmoClient.
       body.payment_source = {
-        paypal: {
+        venmo: {
           experience_context: {
-            return_url: callerReturn || `${origin}/ppcp/spike/`,
-            // Reuse the caller's return URL on cancel — sending a mobile buyer to a web page
-            // would drop them out of their app.
-            cancel_url:
-              callerCancel || callerReturn || `${origin}/ppcp/spike/?ppcp_cancelled=1`,
+            return_url: venmoReturn,
+            cancel_url: venmoCancel,
+            app_switch_context: { source: 'NATIVE_APP' },
           },
         },
       };
+    } else {
+      const experienceContext: Record<string, unknown> = {};
+      // Only send a return URL when the buyer is navigated away. In a popup PayPal talks back to
+      // the opener, and adding a payment_source block makes PayPal answer PAYER_ACTION_REQUIRED
+      // instead of CREATED.
+      const callerReturn = callerUrl(return_url);
+      const callerCancel = callerUrl(cancel_url);
+      if (redirect || callerReturn) {
+        experienceContext.return_url = callerReturn || `${origin}/ppcp/spike/`;
+        // Reuse the caller's return URL on cancel — sending a mobile buyer to a web page
+        // would drop them out of their app.
+        experienceContext.cancel_url =
+          callerCancel ||
+          callerReturn ||
+          `${origin}/ppcp/spike/?ppcp_cancelled=1`;
+      }
+      if (paymentMethodSelected) {
+        experienceContext.payment_method_selected = paymentMethodSelected;
+      }
+      if (Object.keys(experienceContext).length > 0) {
+        body.payment_source = {
+          paypal: { experience_context: experienceContext },
+        };
+      }
     }
+
+    // A request id for every mobile funding source; web orders keep today's headers.
+    const hasFundingSource = isVenmo || Boolean(paymentMethodSelected);
     const response = await axios.post(
       `${config.paypalApiBaseUrl}/v2/checkout/orders`,
       body,
       {
         headers: {
-          Authorization: `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
-          'PayPal-Partner-Attribution-Id': PAYPAL_PARTNER_ATTRIBUTION_ID,
+          ...paypalHeaders(accessToken, hasFundingSource),
+          ...clientMetadataIdHeader(client_metadata_id),
         },
       }
     );
@@ -157,13 +259,7 @@ export const capturePPCPOrder = async (
     const response = await axios.post(
       `${config.paypalApiBaseUrl}/v2/checkout/orders/${orderId}/capture`,
       {},
-      {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
-          'PayPal-Partner-Attribution-Id': PAYPAL_PARTNER_ATTRIBUTION_ID,
-        },
-      }
+      { headers: paypalHeaders(accessToken, true) }
     );
     res.json(response.data);
   } catch (error) {
@@ -209,13 +305,6 @@ const flattenPayerDetails = (
   }
   return out;
 };
-
-const paypalHeaders = (accessToken: string, idempotent = false) => ({
-  Authorization: `Bearer ${accessToken}`,
-  'Content-Type': 'application/json',
-  'PayPal-Partner-Attribution-Id': PAYPAL_PARTNER_ATTRIBUTION_ID,
-  ...(idempotent ? { 'PayPal-Request-Id': randomUUID() } : {}),
-});
 
 // POST /api/v1/ppcp/vault/setup-token   body: { return_url?, cancel_url? }
 // Create a PayPal vault setup token (the buyer approves it via the JS SDK). Returns { setupToken }.
