@@ -53,6 +53,7 @@ function initElements() {
   [
     'amount',
     'update-total',
+    'total-message',
     'currency-label',
     'set-total-name',
     'sdk-config',
@@ -700,9 +701,18 @@ function onConfigChange(event) {
   remount();
 }
 
+/** Update total's own message, beside the button, so the page status isn't replaced. */
+function setTotalMessage(message, type) {
+  const el = elements['total-message'];
+  el.textContent = message;
+  el.className = `total-message ${type}`;
+  el.hidden = !message;
+}
+
 function updateTotal() {
   if (mountedPlacement === 'dialog' && !dialogOpen) {
     log('the pop-up opens with the new total');
+    setTotalMessage('The pop-up opens with the new total.', 'info');
     return;
   }
   try {
@@ -716,9 +726,9 @@ function updateTotal() {
     nextTapTotal = update.total.amount;
     log('total updated for the next tap', update.total);
     const shown = SpreedlyUtils.formatCurrency(Number(nextTapTotal), currency());
-    setStatus(`Total updated to ${shown}. The next tap opens with it.`, 'success');
+    setTotalMessage(`Total updated to ${shown}.`, 'success');
   } catch (error) {
-    setStatus(`Invalid total: ${error.message}`, 'error');
+    setTotalMessage(`Invalid total: ${error.message}`, 'error');
   }
 }
 
@@ -760,6 +770,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   syncPaymentRequest();
 
   elements['update-total'].addEventListener('click', updateTotal);
+  // A new amount hasn't been applied yet, so the last result no longer describes it.
+  elements.amount.addEventListener('input', () => setTotalMessage('', 'info'));
   elements['open-checkout'].addEventListener('click', openCheckoutDialog);
   elements['sdk-config'].addEventListener('change', onConfigChange);
   // Typing a country list selects 'List', so the list is sent. The box's change event then redraws.

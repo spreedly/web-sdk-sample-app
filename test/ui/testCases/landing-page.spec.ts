@@ -35,7 +35,12 @@ test.describe("Landing page flow groups", () => {
     await page.goto(MONOREPO_URLS.BASE);
 
     const tags = group(page, "Wallets").locator(".flow-group-tags .flow-badge");
-    await expect(tags).toHaveText(["Apple Pay", "Google Pay", "Paze", "Mastercard Click to Pay"]);
+    await expect(tags).toHaveText([
+      "Apple Pay · Coming soon",
+      "Google Pay",
+      "Paze",
+      "Mastercard Click to Pay",
+    ]);
     await expect(tags.first()).toBeVisible();
     await expect(group(page, "PayPal").locator(".flow-group-tags .flow-badge")).toHaveText([
       "PayPal",
