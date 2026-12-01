@@ -14,15 +14,12 @@ Every method, option, event and error code is listed in the [API reference](./AP
 
 - An **Apple Developer account**, with someone who has the Account Holder or Admin role. Only those
   roles can set up Apple Pay on the web.
-- A **Spreedly environment** with an access secret, for the one-time certificate setup and for
-  charging from your server.
-- A **Spreedly signing certificate**, with its token and private key, so your server can sign auth
-  details. If you already use the Hosted Fields card form with signed auth, you have one. If not,
-  create one as described in Spreedly's
-  [security guide](https://developer.spreedly.com/docs/using-certificates-iframe-security).
-- **Secure tokenization turned on** for your Spreedly environment, in the Spreedly app: under
-  **Security → Enhanced Security**, check **Enable secure tokenization**. Until you do, Spreedly
-  doesn't check the signed auth details. See Spreedly's
+- **Signed Spreedly auth**, the same as the Hosted Fields card form uses: a Spreedly signing
+  certificate with its token and private key (see Spreedly's
+  [security guide](https://developer.spreedly.com/docs/using-certificates-iframe-security)), and
+  **secure tokenization turned on** for your Spreedly environment, in the Spreedly app under
+  **Security → Enhanced Security**. Until you turn it on, Spreedly doesn't check the signed auth
+  details. See Spreedly's
   [Securing iFrame or Checkout SDK](https://developer.spreedly.com/docs/securing-iframe).
 - A **Spreedly gateway** that supports Apple Pay.
 - An **HTTPS website** on a domain you control. Apple only allows Apple Pay on pages served over
@@ -37,7 +34,7 @@ certificates every 25 months, and your server calls Apple each time a shopper op
 
 | Piece | What it does |
 |---|---|
-| Apple's `apple-pay-sdk.js` | Apple's script. You load it on your page. It provides the `<apple-pay-button>` element and, in browsers other than Safari, the QR code the shopper scans with an iPhone. |
+| Apple's `apple-pay-sdk.js` | Apple's script. You load it on your page. It provides the `<apple-pay-button>` element in every browser. Safari has Apple Pay built in and shows its own sheet, where the shopper approves with Face ID or Touch ID, or on a Mac with a paired iPhone or Apple Watch. In other browsers, the script shows a QR code the shopper scans with an iPhone. |
 | `SpreedlyApplePay` | The SDK class you use: `on()`, `mount()`, `setTotal()` and `destroy()`. |
 | Your merchant validation endpoint | Asks Apple for a merchant session each time the sheet opens, using your Merchant Identity Certificate. |
 | Your auth endpoint | Signs a fresh set of Spreedly auth details each time the shopper approves a payment. |
@@ -80,7 +77,9 @@ Merchant ID they were created for.
 
 Apple encrypts every payment with this certificate's public key, and Spreedly decrypts it with the
 private key. Spreedly creates the key pair and keeps the private key, so you only carry the
-certificate signing request (CSR) to Apple and the signed certificate back.
+certificate signing request (CSR) to Apple and the signed certificate back. Spreedly's
+[Apple Pay guide](https://developer.spreedly.com/docs/apple-pay#generate-certificate) covers the
+same certificates API.
 
 1. Ask Spreedly for a CSR. Use your server-side credentials (environment key and access secret):
 
