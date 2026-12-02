@@ -513,6 +513,12 @@ applePay.on('applePayTokenGenerated', async ({ token }) => {
 });
 ```
 
+To show the shopper which card they paid with, use `displayName` from the same event (for example
+"Amex 1234"). It shows the card's own last four digits. Don't use `last4` for this: it's the last
+four digits of the device account number Apple created for the card, so it won't match the card in
+Wallet. Spreedly doesn't receive `displayName`, so it isn't in the payment method. Save it with the
+order if you'll need it later.
+
 `/api/orders/pay` is a route on your server. It charges the token with your environment key and
 access secret, for your own order total rather than an amount sent from the page:
 

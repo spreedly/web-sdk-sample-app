@@ -480,6 +480,12 @@ function describeTokenType(result) {
     : 'Device token.';
 }
 
+/** "$52.00 paid with Amex 1234.": displayName has the card's own last four digits. */
+function describePaid(result) {
+  const amount = SpreedlyUtils.formatCurrency(Number(chargeAmount()), currency());
+  return `${amount} paid with ${result.displayName || 'Apple Pay'}.`;
+}
+
 async function onTokenGenerated(result) {
   // The SDK leaves its pop-up open after Apple Pay; the page closes it. Deferred so the SDK finishes
   // delivering this event before close() destroys the Apple Pay button.
@@ -489,7 +495,8 @@ async function onTokenGenerated(result) {
   if (chargeMode() === 'process-payment') {
     showResult(
       'Paid',
-      `Charged inside the sheet${closedEarly}. Token ${result.token}. ${tokenType}`,
+      `${describePaid(result)} Charged inside the sheet${closedEarly}. ` +
+        `Token ${result.token}. ${tokenType}`,
       'success'
     );
     return;
@@ -498,9 +505,10 @@ async function onTokenGenerated(result) {
   try {
     const data = await purchase(result.token);
     log('purchase (after the token)', { success: data.success, state: data.transaction?.state });
+    const paid = data.success ? `${describePaid(result)} ` : '';
     showResult(
       data.success ? 'Paid' : 'Declined',
-      `${data.transaction?.message || ''} Token ${result.token}. ${tokenType}`,
+      `${paid}${data.transaction?.message || ''} Token ${result.token}. ${tokenType}`,
       data.success ? 'success' : 'error'
     );
   } catch (error) {
