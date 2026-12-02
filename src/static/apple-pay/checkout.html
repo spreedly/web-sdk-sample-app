@@ -117,7 +117,7 @@
       padding-top: 0.75rem;
       text-transform: uppercase;
     }
-    /* Each section is a <details>. All start closed except Card to use. */
+    /* Each section is a <details>, closed by default. */
     .cfg-section > summary.cfg-heading {
       align-items: center;
       cursor: pointer;
@@ -192,7 +192,7 @@
   </style>
 </head>
 
-<body data-banner-label="Demo." data-banner-text="Apple Pay runs in Apple's sandbox: pay with Apple's test cards from a sandbox tester account. Don't type a real card number on this page.">
+<body data-banner-label="Demo." data-banner-text="Only test cards work here: a Spreedly test card or one of Apple's test cards, from a sandbox tester account. Don't type a real card number on this page.">
   <div class="page-wrapper">
     <header class="header">
       <div class="container header-inner">
@@ -266,9 +266,7 @@
                 The page always sets <code>merchantIdentifier</code>, <code>onValidateMerchant</code> and
                 <code>getAuthDetails</code>.</p>
 
-              <!-- Card to use (open by default: it decides which card Spreedly stores) -->
-              <details class="cfg-section" open>
-                <summary class="cfg-heading"><span class="cfg-heading-text">Card to use<span class="cfg-summary">The test card Spreedly stores, and metadata</span></span><svg class="cfg-chevron" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg></summary>
+              <!-- Card to use: always shown, it decides which card Spreedly stores -->
               <div class="cfg-group">
                 <div class="cfg-group-label">Card to use</div>
                 <div class="cfg-options">
@@ -303,16 +301,6 @@
                     This only works if your Spreedly environment is activated for real transactions.</p>
                 </div>
               </div>
-
-              <div class="cfg-group">
-                <div class="cfg-group-label">Metadata <code>metadata</code></div>
-                <p class="cfg-hint">Stored on the Spreedly payment method. <code>key=value</code> pairs, comma-separated.
-                  Blank leaves it out.</p>
-                <div class="cfg-options">
-                  <label class="cfg-opt"><input type="text" class="wide" name="metadata" value="demo=apple-pay" autocomplete="off"></label>
-                </div>
-              </div>
-              </details>
 
               <!-- Charging -->
               <details class="cfg-section">
@@ -642,6 +630,19 @@
                   flagged, so the shopper can pick another. On, the page also asks for the shipping address.</p>
                 <div class="cfg-options">
                   <label class="cfg-opt"><input type="checkbox" name="us-shipping-only"><span>Ship to the US only</span><span class="why">default: off</span></label>
+                </div>
+              </div>
+              </details>
+
+              <!-- Spreedly -->
+              <details class="cfg-section">
+                <summary class="cfg-heading"><span class="cfg-heading-text">Spreedly<span class="cfg-summary">Metadata</span></span><svg class="cfg-chevron" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg></summary>
+              <div class="cfg-group">
+                <div class="cfg-group-label">Metadata <code>metadata</code></div>
+                <p class="cfg-hint">Stored on the Spreedly payment method. <code>key=value</code> pairs, comma-separated.
+                  Blank leaves it out.</p>
+                <div class="cfg-options">
+                  <label class="cfg-opt"><input type="text" class="wide" name="metadata" value="demo=apple-pay" autocomplete="off"></label>
                 </div>
               </div>
               </details>
