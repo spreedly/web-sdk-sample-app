@@ -1433,7 +1433,7 @@ router.post('/apple-pay/purchase', createApplePayPurchase);
  * @swagger
  * /api/v1/cash-app-pay-purchase:
  *   post:
- *     description: MOCK purchase with a Cash App Pay payment method token. Returns a synthetic transaction (mock true) and makes no call to Spreedly, pending Core's cash_app gateway.
+ *     description: Purchase with a Cash App Pay payment method token on the Afterpay gateway (AFTERPAY_GATEWAY_TOKEN_NEW). Sends the Cash App grant as gateway_specific_fields.afterpay.grant_id and PUBLIC_APP_ORIGIN as popup_origin_url.
  *     tags: [Cash App Pay]
  *     produces:
  *       - application/json
@@ -1446,17 +1446,25 @@ router.post('/apple-pay/purchase', createApplePayPurchase);
  *           properties:
  *             payment_method_token:
  *               type: string
+ *             grant_id:
+ *               type: string
+ *               description: grantId from the SDK's cashAppTokenGenerated event (GRG_…)
  *             amount:
  *               type: integer
  *               description: Amount in cents
  *             currency_code:
  *               type: string
  *               description: USD only
+ *             order_id:
+ *               type: string
+ *               description: Optional, at most 255 characters
  *     responses:
  *       200:
- *         description: Synthetic succeeded transaction
+ *         description: '{"success": boolean, "transaction": Spreedly transaction}'
  *       422:
- *         description: Missing token, invalid amount, or non-USD currency
+ *         description: Missing token or grant ID, invalid amount or order ID, or non-USD currency
+ *       503:
+ *         description: AFTERPAY_GATEWAY_TOKEN_NEW is not set ({"error":"not_configured"})
  */
 router.post('/cash-app-pay-purchase', createCashAppPayPurchase);
 
