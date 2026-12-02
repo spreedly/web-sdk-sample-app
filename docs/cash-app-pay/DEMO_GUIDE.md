@@ -1,56 +1,84 @@
 # Cash App Pay — Demo Guide
 
 The demo at `/cash-app-pay/index.html` runs `SpreedlyCashAppPay` against Block's sandbox Pay Kit.
-
-> **Mock:** Spreedly Core's Cash App API isn't available yet. The payment method token
-> (`mock_…`) comes from the SDK's mock exchange, and **Complete purchase** calls the sample app's
-> mock route, which returns a synthetic transaction. Nothing is charged and Spreedly is never
-> called for either step.
+After the shopper approves, **Tokenize** calls `tokenize()` and the SDK creates a Spreedly
+`cash_app_pay` payment method, and **Complete purchase** has this app's server charge it on its
+Afterpay gateway.
 
 ## What the page does
 
 1. Loads `https://sandbox.kit.cash.app/v1/pay.js`, then the selected SDK bundle.
-2. Uses the sandbox Client ID (`CAS-CI_AFTERPAY`) and Brand ID inlined in the page, and fetches
+2. Uses the sandbox Client ID (`CAS-CI_AFTERPAY`) and, as the payment scope, the Cash App Merchant
+   ID (`MMI_…`) that the Afterpay gateway's sandbox account maps to, both inlined in the page. The
+   scope must contain that merchant, or the purchase fails with `PAYMENT_INVALID_SCOPE_MISMATCH`;
+   for a gateway on another Afterpay account, pass its merchant with `?cashAppScope=MMI_…`. It
+   fetches
    fresh auth params from `GET /api/v1/auth/params`.
 3. Gets an instance from `await SpreedlyCashAppPay.load(config)` (on the Hosted Fields bundle this
-   downloads the SDK's `cashAppPay.js` chunk) with `redirectURL` set to this page, registers the event handlers,
-   then calls `setup()` and `beginCheckout({ amount })`.
-4. On `cashAppTokenGenerated`, shows the cashtag and token and enables **Complete purchase
-   (mock)**, which posts `{ payment_method_token, amount, currency_code }` to
-   `POST /api/v1/cash-app-pay-purchase`.
+   downloads the SDK's `cashAppPay.js` chunk) with `redirectURL` set to this page, registers the
+   event handlers, then calls `setup()` and `beginCheckout({ amount })`.
+4. On `cashAppApproved` (Pay Kit's approval, unmodified) the page keeps the approval, shows the
+   cashtag, grant ID and grant expiry, and enables **Tokenize**. No payment method exists yet.
+5. **Tokenize** calls `tokenize(approval, fields)`. The page builds `fields` from its inputs, one
+   per Spreedly field: each non-empty input under its field name (`email`, `full_name`,
+   `first_name`, `last_name`, `company`, `phone_number`, the billing address fields and the
+   `shipping_*` fields), and the **metadata** rows that have a key as `metadata`. The preview under
+   the inputs shows that object as you type. The SDK posts it as given, with `payment_method_type: 'cash_app_pay'` and
+   `country: 'US'`, to Spreedly's `payment_methods.json`. On `cashAppTokenGenerated` the page shows
+   the token and enables **Complete purchase**, which posts
+   `{ payment_method_token, grant_id, amount, currency_code, order_id? }` to
+   `POST /api/v1/cash-app-pay-purchase`. If `tokenize()` fails, the page fetches new auth details,
+   passes them to `updateAuthDetails()` and leaves **Tokenize** enabled, so you can fix a field
+   and retry with the same approval.
+6. The server purchases on `AFTERPAY_GATEWAY_TOKEN_NEW` with
+   `gateway_specific_fields.afterpay.{ grant_id, popup_origin_url: PUBLIC_APP_ORIGIN }`. Without
+   that variable the route answers `503 {"error":"not_configured"}`.
 
 Controls:
 
 - **Order total**: calls `beginCheckout()` again, which updates the request until the shopper
   interacts.
+- **Reference ID**: the customer request's `referenceId`, also sent as the purchase's `order_id`.
+- **Shopper, Billing address, Shipping address, metadata**: read when you press **Tokenize**, so
+  you can change them after approving. Empty inputs are left out; an empty `country` lets the SDK
+  default it to `US`. Neither the page nor the SDK validates them; Spreedly does, and a rejected
+  field shows as `TOKENIZATION_FAILED` with Spreedly's reason.
 - **Button options**: rebuild the instance.
-- **New checkout**: rebuilds the instance with fresh auth params.
+- **New checkout**: reloads the page as `/cash-app-pay/index.html?sdk=<current SDK>`, without Cash App's `cash_request_id`, so a fresh checkout starts.
 
 Every SDK event is written to the event log.
 
 ## Running it locally
 
-1. Until an SDK release includes `SpreedlyCashAppPay` (with `brandId`), run the SDK locally
-   (`npm run dev` in `checkout-web-sdk`) and enable the local-SDK block in
+1. Until an SDK release includes `tokenize()`, run
+   the SDK locally (`npm run dev` in `checkout-web-sdk`) and enable the local-SDK block in
    `src/static/shared/utils.js`. Don't commit that change.
 2. `API_BASE_URL` in `shared/utils.js` points at Heroku. To use your local server's routes,
    point it at `http://localhost:3000/api/v1` temporarily. Don't commit that either.
-3. `npm run dev`, open `http://localhost:3000/cash-app-pay/index.html?sdk=hosted-fields` (or
+3. Set `AFTERPAY_GATEWAY_TOKEN_NEW` in `.env` to an Afterpay gateway in the same Spreedly
+   environment as `SPREEDLY_ENVIRONMENT_KEY_NEW`.
+4. `npm run dev`, open `http://localhost:3000/cash-app-pay/index.html?sdk=hosted-fields` (or
    `?sdk=express-checkout`).
 
 ## Testing
 
 - **Automated:** `test/ui/testCases/cash-app-pay.spec.ts` replaces Pay Kit with a stub
-  (`installCashAppStub` in `test/ui/pages/cashAppPayPage.ts`) and mocks the purchase route. It
-  checks the customer request (amount in cents, `scopeId` from the sandbox brand ID, `redirectURL`), approval → mock token →
-  mock purchase, decline, dismiss, failure, amount update and `UPDATE_REJECTED`. It skips itself
-  if the loaded SDK build has no `SpreedlyCashAppPay`. Run it locally with
+  (`installCashAppStub` in `test/ui/pages/cashAppPayPage.ts`) and stubs Spreedly's
+  `payment_methods.json` and the purchase route, so nothing is charged. It checks the customer
+  request (amount in cents, `scopeId` from the sandbox merchant ID, `redirectURL`), that approval
+  alone sends nothing, the `payment_methods.json` body after **Tokenize** (the page's fields,
+  `country: US`, no grant), address and metadata inputs built into the preview and sent as given, an email the SDK doesn't validate, the
+  purchase body (token and `grant_id`), a Core rejection (`TOKENIZATION_FAILED`) and its retry with
+  a new nonce on the same approval, decline, dismiss, failure, amount update and
+  `UPDATE_REJECTED`. It skips
+  itself if the loaded SDK build has no `SpreedlyCashAppPay`. Run it locally with
   `npm run test:e2e:local -- cash-app-pay`.
 - **Manual (sandbox):**
   - Desktop: click the button, scan the QR code with a sandbox Cash App account, and check
-    approve, decline and dismiss.
+    approve (the grant appears; **Tokenize** shows the token; then **Complete purchase**
+    succeeds), decline and dismiss.
   - Mobile: open the page over https (Heroku or a tunnel, because Pay Kit needs a secure
-    `redirectURL`), approve in Cash App, and confirm the token appears on return without clicking
-    anything.
+    `redirectURL`), approve in Cash App, and confirm the grant appears on return without clicking
+    anything; then press **Tokenize**.
   - Check the network panel for Cash App hosts beyond `sandbox.kit.cash.app` and add them to the
     CSP docs.

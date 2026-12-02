@@ -2,10 +2,8 @@
 
 `SpreedlyCashAppPay` is exposed as `window.SpreedlyCashAppPay` by both the Hosted Fields
 (`index.js`) and Express Checkout (`express-checkout.js`) bundles. It is standalone: it doesn't
-need a `SpreedlyHostedFields` or `SpreedlyExpressCheckout` instance.
-
-> The token exchange is a **mock** until Spreedly Core's Cash App API ships. See the
-> [Integration Guide](./INTEGRATION_GUIDE.md).
+need a `SpreedlyHostedFields` or `SpreedlyExpressCheckout` instance. See the
+[Integration Guide](./INTEGRATION_GUIDE.md) for the purchase your server runs.
 
 ## `SpreedlyCashAppPay.load(config)`
 
@@ -49,27 +47,71 @@ Later calls: update the amount / `referenceId` of the current request. Resolves 
 | `currency` | `'USD'` | No | Defaults to USD, the only supported currency. |
 | `referenceId` | `string` | No | Your order or cart ID, at most 1024 characters. Overrides the config value. |
 
+#### `tokenize(approved, paymentMethod?): Promise<CashAppPayTokenizeResult>`
+
+Creates a Spreedly `cash_app_pay` payment method (`POST /v1/payment_methods.json` with your auth
+details) for an approved request. Call it after `cashAppApproved`, with that event's payload. It
+emits `cashAppTokenGenerated` or `cashAppError`, and resolves to the same
+`{ token, grantId, paymentMethod }`, or to `{ error }`.
+
+| Argument | Type | Description |
+|----------|------|-------------|
+| `approved` | `CashAppPayApprovedEvent` | The `cashAppApproved` payload. Its `grants.payment.grantId` must be the current request's grant, or you get `NOT_APPROVED`. |
+| `paymentMethod` | `CashAppPayPaymentMethodData` | Optional. Spreedly `payment_method` fields, sent as given. See [Payment method fields](#payment-method-fields). |
+
+`paymentMethod` is sent unchanged, so Spreedly, not the SDK, validates it: a rejected field
+comes back as `TOKENIZATION_FAILED` with Spreedly's `errors` in `details`. The object is copied
+when you call `tokenize()`, so changing it afterwards doesn't affect the request. A call made while
+another is still running resolves `{ error }` without a request or an event. The grant is not sent
+to Spreedly.
+
+```javascript
+cashApp.on('cashAppApproved', async approved => {
+  const { token, grantId, error } = await cashApp.tokenize(approved, {
+    email: 'shopper@example.com',
+    first_name: 'Jane',
+    last_name: 'Shopper',
+    phone_number: '5555550100',
+    metadata: { order_id: 'order-789' },
+  });
+  if (!error) await chargeOnServer(token, grantId);
+});
+```
+
+##### Payment method fields
+
+`CashAppPayPaymentMethodData` is a plain object of Spreedly `payment_method` fields in
+Spreedly's snake_case names, for example `email`, `first_name`, `last_name`, `full_name`,
+`address1`, `address2`, `city`, `state`, `zip`, `country`, `phone_number` and `metadata`. For
+the full list and the rules for each field, see Spreedly's
+[Create payment method](https://developer.spreedly.com/reference/create-payment-method)
+reference.
+
+The SDK changes two fields:
+
+- `payment_method_type` is always `cash_app_pay`. A different value you pass is replaced.
+- `country` defaults to `US`, because Cash App Pay is US-only. A value you pass is kept.
+
 #### `restart(): void`
 
 Clears the current customer request and the Pay Kit UI so `beginCheckout()` can start a new one.
+The previous approval can't be tokenized afterwards.
 
 #### `updateAuthDetails(authDetails): void`
 
 Replaces the auth details used by the next tokenization. Each set works for one request to
-Spreedly, so after a `cashAppError` with `TOKENIZATION_FAILED`, get new auth details from your
-backend, call this, then `restart()` and `beginCheckout()` so the shopper can approve again. A
-tokenization already in flight keeps the details it started with. Ignored after `destroy()`.
-Throws if a field is missing or `environment_key` / `certificate_token` differ from the ones
-passed to `load()`.
+Spreedly, so after `TOKENIZATION_FAILED`, get new auth details from your backend, call this, then
+call `tokenize()` again with the same approval while its grant is valid (`grants.payment.expiresAt`).
+The shopper doesn't approve again. A tokenization already in flight keeps the details it started
+with. Ignored after `destroy()`. Throws if a field is missing or `environment_key` /
+`certificate_token` differ from the ones passed to `load()`.
 
 ```javascript
-cashApp.on('cashAppError', async ({ code }) => {
-  if (code === 'TOKENIZATION_FAILED') {
-    cashApp.updateAuthDetails(await fetchAuthDetailsFromYourBackend());
-    cashApp.restart();
-    await cashApp.beginCheckout({ amount: 1234, currency: 'USD' });
-  }
-});
+let result = await cashApp.tokenize(approved, paymentMethod);
+if (result.error) {
+  cashApp.updateAuthDetails(await fetchAuthDetailsFromYourBackend());
+  result = await cashApp.tokenize(approved, correctedPaymentMethod);
+}
 ```
 
 #### `isInitialized(): boolean`
@@ -114,32 +156,50 @@ Supply `merchantId` or `brandId`. `load()` rejects if neither is set. When both 
 | Event | Payload | When |
 |-------|---------|------|
 | `cashAppReady` | — | `setup()` succeeded. |
-| `cashAppApproved` | `CashAppPayApprovedEvent` | The shopper approved in Cash App. |
-| `cashAppTokenGenerated` | `CashAppPayTokenGeneratedEvent` | The approval became a Spreedly payment method. |
+| `cashAppApproved` | `CashAppPayApprovedEvent` | The shopper approved in Cash App. Call `tokenize()` next. |
+| `cashAppTokenGenerated` | `CashAppPayTokenGeneratedEvent` | `tokenize()` created a Spreedly payment method. |
 | `cashAppDeclined` | — | The shopper declined in Cash App. |
 | `cashAppDismissed` | — | The shopper closed the QR code / Pay Kit UI. |
 | `cashAppError` | `CashAppPayError` | Any failure. |
 
-`cashAppApproved` and `cashAppTokenGenerated` fire at most once per customer request.
+`cashAppApproved` fires at most once per customer request. The SDK doesn't create a payment
+method until you call `tokenize()`.
 
 ### `CashAppPayApprovedEvent`
 
+Pay Kit's `CUSTOMER_REQUEST_APPROVED` data, passed on unmodified. Pass the whole object to
+`tokenize()`. Fields Pay Kit documents:
+
 | Field | Type | Description |
 |-------|------|-------------|
-| `cashtag` | `string?` | The shopper's $Cashtag. |
-| `expiresAt` | `string?` | ISO timestamp when the payment grant expires. |
+| `grants.payment.grantId` | `string` | The single-use Cash App payment grant. Also in `cashAppTokenGenerated`. |
+| `grants.payment.expiresAt` | `Date \| string` | When the payment grant expires. |
+| `grants.onFile` | `object?` | An on-file grant, if Pay Kit returns one. |
+| `customerProfile.cashtag` | `string?` | The shopper's $Cashtag. |
+| `customerProfile.id` | `string?` | The shopper's Cash App customer ID. |
 | `referenceId` | `string?` | The request's `referenceId`. |
 
-The grant ID is not exposed; the SDK exchanges it for the token.
+Treat the grant ID and customer ID like the token: send them only to your server, and don't log
+them.
+
+### `CashAppPayTokenizeResult`
+
+`{ token?, grantId?, paymentMethod?, error? }`: the `CashAppPayTokenGeneratedEvent` fields on
+success, or only `error` (a message) on failure.
 
 ### `CashAppPayTokenGeneratedEvent`
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `token` | `string` | Spreedly payment method token. Currently a mock, prefixed `mock_`. |
-| `paymentMethod` | `object` | The payment method. Currently `{ token, payment_method_type: 'cash_app_pay', cashtag, storage_state, created_at, updated_at, mock: true }`. |
+| `token` | `string` | Spreedly payment method token (`payment_method_type: cash_app_pay`). |
+| `grantId` | `string` | The Cash App payment grant. Your server sends it as `gateway_specific_fields.afterpay.grant_id` in the purchase. |
+| `paymentMethod` | `object` | The payment method from Spreedly's `payment_methods.json` response (`transaction.payment_method`). |
+
+Send `token` and `grantId` only to your server, and don't log them.
 
 ### `CashAppPayError`
 
 `{ code: CashAppPayErrorCode, message: string, details?: unknown }`. Codes are listed in the
-[Integration Guide](./INTEGRATION_GUIDE.md#errors).
+[Integration Guide](./INTEGRATION_GUIDE.md#errors). For `TOKENIZATION_FAILED`, `details` is
+`{ message, status?, errors? }` from Spreedly's response; `errors` lists the `payment_method`
+fields Spreedly rejected.

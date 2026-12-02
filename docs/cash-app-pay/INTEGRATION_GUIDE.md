@@ -2,14 +2,10 @@
 
 Add **Cash App Pay** (Block, Inc.) to your checkout with the Spreedly checkout SDK. The shopper
 approves the payment in Cash App: by scanning a QR code on desktop, or in the Cash App app on
-mobile. The SDK turns that approval into a **Spreedly payment method token**, which your server
-charges like any other token.
-
-> **Status: pending Spreedly Core.** Core's Cash App payment-method API and the `cash_app`
-> gateway are not available yet. Until they are, the SDK returns a **mock** payment method
-> (`mock: true`, token prefixed `mock_`) and no Spreedly API call is made. The browser flow, the
-> events and the public API described here are final; only the token exchange will change. Don't
-> use this in production yet.
+mobile. The SDK hands you the approval, which includes the Cash App **grant ID**. You then call
+`tokenize()` with the shopper's details, and the SDK creates a **Spreedly payment method**
+(`payment_method_type: cash_app_pay`) and gives you its token. Your server charges the token and
+grant ID through your Afterpay gateway.
 
 ## What you'll need
 
@@ -18,8 +14,10 @@ charges like any other token.
   scope. When both are set, the Merchant ID is used.
 - **Spreedly auth details** (`environment_key`, `certificate_token`, `nonce`, `signature`,
   `timestamp`), signed on your server, the same as for Hosted Fields or Express Checkout.
-- A **server endpoint** that charges the payment method token (see
-  [Charge the token](#5-charge-the-token)).
+- The **shopper's details** for the payment method (email, name, address, …), which you pass to
+  `tokenize()`. Spreedly stores them on the payment method.
+- An **Afterpay gateway** in your Spreedly environment, and a **server endpoint** that runs the
+  purchase (see [Charge the token](#6-charge-the-token)).
 
 ## How the pieces fit
 
@@ -27,8 +25,8 @@ charges like any other token.
 |-------|------|
 | **Pay Kit `pay.js`** | Block's client. **You load it**; the SDK drives `window.CashApp` |
 | **Cash App Pay button / QR code** | Rendered by Pay Kit into your `renderTarget` |
-| **`SpreedlyCashAppPay`** | `load(config)` gives you the instance you call: `setup`, `beginCheckout`, `restart`, events |
-| **Your server** | Signs auth details and charges the token |
+| **`SpreedlyCashAppPay`** | `load(config)` gives you the instance you call: `setup`, `beginCheckout`, `tokenize`, `restart`, events. `tokenize()` creates the Spreedly payment method (`POST /v1/payment_methods.json`) |
+| **Your server** | Signs auth details, then purchases with the token and grant ID (`POST /v1/gateways/{token}/purchase.json`) |
 
 ## Quick start
 
@@ -71,8 +69,8 @@ const cashApp = await SpreedlyCashAppPay.load({
 });
 
 cashApp.on('cashAppReady', () => {});
-cashApp.on('cashAppApproved', ({ cashtag }) => showProcessing(cashtag));
-cashApp.on('cashAppTokenGenerated', ({ token }) => chargeOnServer(token));
+cashApp.on('cashAppApproved', approved => onApproved(approved)); // see step 4
+cashApp.on('cashAppTokenGenerated', ({ token, grantId }) => {}); // also what tokenize() resolves to
 cashApp.on('cashAppDeclined', () => offerOtherPaymentMethods());
 cashApp.on('cashAppDismissed', () => {});
 cashApp.on('cashAppError', ({ code, message }) => console.error(code, message));
@@ -104,30 +102,115 @@ redirected, Pay Kit refuses changes and you get `cashAppError` / `UPDATE_REJECTE
   approves in Cash App.
 - **Mobile:** the shopper is sent to the Cash App app, approves, and returns to `redirectURL`.
 
-The SDK then emits `cashAppApproved` (a summary: `cashtag`, `expiresAt`, `referenceId`) followed by
-`cashAppTokenGenerated` with the Spreedly payment method.
+The SDK then emits `cashAppApproved` with Pay Kit's approval object, unmodified. The grant ID is
+at `approved.grants.payment.grantId`, and the grant expires at `approved.grants.payment.expiresAt`.
+The SDK doesn't create a payment method yet.
 
-### 5. Charge the token
+### 5. Tokenize
 
-Send `token` to your server and run a purchase with it, as for any Spreedly payment method. The
-Cash App grant behind it is single-use and short-lived, so charge promptly.
+Call `tokenize(approved, paymentMethod)` with the approval and the shopper's details. It creates
+the Spreedly payment method, emits `cashAppTokenGenerated`, and resolves to
+`{ token, grantId, paymentMethod }`, or to `{ error }`:
 
-> Pending Core: the gateway and request details will be documented here once the `cash_app`
-> gateway is available. Today the token is a mock and can't be charged.
+```javascript
+async function onApproved(approved) {
+  const { token, grantId, error } = await cashApp.tokenize(approved, {
+    email: emailInput.value,
+    first_name: firstNameInput.value,
+    last_name: lastNameInput.value,
+  });
+  if (!error) await chargeOnServer(token, grantId);
+}
+```
+
+You can call it straight from the `cashAppApproved` handler, or later, for example when the
+shopper presses your Pay button, as long as the grant hasn't expired.
+
+`paymentMethod` takes any Spreedly `payment_method` fields, in Spreedly's snake_case names:
+`email`, `first_name`, `last_name`, `full_name`, `address1`, `city`, `state`, `zip`,
+`phone_number`, `metadata` and so on. For the full list and the rules for each field, see
+Spreedly's [Create payment method](https://developer.spreedly.com/reference/create-payment-method)
+reference. The SDK sends them as given and doesn't validate them; Spreedly does, and a rejected
+field comes back as `cashAppError` / `TOKENIZATION_FAILED` with Spreedly's `errors`. Only two
+fields are set by the SDK:
+
+- `payment_method_type` is always `cash_app_pay`.
+- `country` defaults to `US`, because Cash App Pay is US-only.
+
+The SDK creates the payment method from your page with your signed auth details:
+
+```http
+POST https://core.spreedly.com/v1/payment_methods.json
+
+{
+  "payment_method": {
+    "email": "shopper@example.com",
+    "first_name": "Jane",
+    "last_name": "Shopper",
+    "country": "US",
+    "payment_method_type": "cash_app_pay"
+  },
+  "environment_key": "…", "certificate_token": "…", "nonce": "…", "signature": "…", "timestamp": "…"
+}
+```
+
+The grant isn't part of this request.
+
+If `tokenize()` fails with `TOKENIZATION_FAILED`, the request may have used the `nonce`. Fix the
+fields Spreedly rejected, pass new auth details to `updateAuthDetails()`, and call `tokenize()`
+again with the same approval. The shopper doesn't need to approve again while the grant is valid.
+
+### 6. Charge the token
+
+Send `token` and `grantId` to your server. Your server runs the purchase on your Afterpay gateway
+with your Spreedly access secret, passing the grant in `gateway_specific_fields`:
+
+```http
+POST https://core.spreedly.com/v1/gateways/{afterpay_gateway_token}/purchase.json
+Authorization: Basic base64(environment_key:access_secret)
+
+{
+  "transaction": {
+    "payment_method_token": "{token}",
+    "amount": "5000",
+    "currency_code": "USD",
+    "order_id": "order-789",
+    "description": "Cash App Pay purchase",
+    "gateway_specific_fields": {
+      "afterpay": {
+        "grant_id": "{grantId}",
+        "popup_origin_url": "https://shop.example"
+      }
+    }
+  }
+}
+```
+
+`amount` is in cents and should match the amount the shopper approved. `popup_origin_url` is the
+origin of your checkout page. The grant is single-use and short-lived (`grants.payment.expiresAt`
+on `cashAppApproved`), so tokenize and charge promptly. Treat the grant ID and the approval's
+customer ID (`customerProfile.id`) like the token: send them only to your server, and don't log
+them.
 
 ## Mobile redirect
 
 On mobile the shopper leaves your page. When they come back to `redirectURL`, load an instance
 again with the same config, register handlers, and call `setup()`. Pay Kit reports the approval
-almost immediately, and `cashAppApproved` / `cashAppTokenGenerated` fire without another
-`beginCheckout()`:
+almost immediately, and `cashAppApproved` fires without another `beginCheckout()`. Tokenize from
+there as usual:
 
 ```javascript
 // on the redirectURL page
 const cashApp = await SpreedlyCashAppPay.load(sameConfig);
-cashApp.on('cashAppTokenGenerated', ({ token }) => chargeOnServer(token));
+cashApp.on('cashAppApproved', async approved => {
+  const { token, grantId, error } = await cashApp.tokenize(approved, shopperDetails);
+  if (!error) await chargeOnServer(token, grantId);
+});
 await cashApp.setup();
 ```
+
+The shopper's details aren't kept across the redirect, so store what you need (for example in
+`sessionStorage`) before they leave.
 
 Pointing `redirectURL` at the checkout page itself works well: the same code handles both cases.
 `redirectURL` must be `https` (http is allowed only on `localhost` for development).
@@ -161,7 +244,9 @@ testing, since Pay Kit may call other Block hosts.
 | `CUSTOMER_REQUEST_FAILED` | Pay Kit rejected the customer request, or reported the request failed. |
 | `RENDER_FAILED` | Pay Kit couldn't render into `renderTarget`. |
 | `UPDATE_REJECTED` | The amount can't change any more. Call `restart()`. |
-| `TOKENIZATION_FAILED` | The approval couldn't be turned into a Spreedly payment method. The request may have used the `nonce`: pass new auth details to `updateAuthDetails()`, then call `restart()` and `beginCheckout()`. |
+| `NOT_APPROVED` | `tokenize()` was called without the current request's `cashAppApproved` payload: before any approval, after `restart()`, or with another approval. |
+| `INVALID_PAYMENT_METHOD` | `tokenize()`'s `paymentMethod` isn't an object. |
+| `TOKENIZATION_FAILED` | Spreedly didn't create the payment method (e.g. it rejected a `payment_method` field). `details` is `{ message, status?, errors? }` from Spreedly's response. The request may have used the `nonce`: fix the fields if needed, pass new auth details to `updateAuthDetails()`, then call `tokenize()` again with the same approval. |
 
 Configuration mistakes (missing `clientId`, bad `redirectURL`, invalid auth details) make
 `load()` reject.
