@@ -211,7 +211,8 @@ function registerEvents(instance) {
     elements.resultTitle.textContent = 'Approved — press Tokenize to create the payment method';
     elements.resultCashtag.textContent = cashtag || '—';
     elements.resultExpires.textContent = formatExpiry(grant?.expiresAt);
-    elements.resultGrant.textContent = grant?.grantId || '—';
+    // The grant ID stays out of the DOM; the page only shows that one was issued.
+    elements.resultGrant.textContent = grant?.grantId ? 'Generated' : '—';
     elements.tokenizeBtn.disabled = false;
     SpreedlyUtils.showStatus('status-message', 'Approved in Cash App. Press Tokenize.', 'success');
   });
@@ -224,7 +225,7 @@ function registerEvents(instance) {
     elements.resultCard.classList.add('success');
     elements.resultTitle.textContent = 'Payment method created';
     elements.resultToken.textContent = token;
-    elements.resultGrant.textContent = grantId;
+    elements.resultGrant.textContent = grantId ? 'Generated' : '—';
     elements.tokenizeBtn.disabled = true;
     elements.purchaseBtn.disabled = false;
     SpreedlyUtils.showStatus('status-message', 'Tokenized. Complete the purchase below.', 'success');

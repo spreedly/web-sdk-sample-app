@@ -53,7 +53,8 @@ test.describe('Cash App Pay', () => {
     await cashAppPayPage.emit(page, 'CUSTOMER_REQUEST_APPROVED', CASH_APP_SYNTHETIC_APPROVAL);
 
     await expect(page.locator(SELECTORS.CASH_APP_PAY_RESULT_CASHTAG)).toHaveText('$synthetic');
-    await expect(page.locator(SELECTORS.CASH_APP_PAY_RESULT_GRANT)).toHaveText('GRG_SYNTHETIC');
+    await expect(page.locator(SELECTORS.CASH_APP_PAY_RESULT_GRANT)).toHaveText('Generated');
+    await expect(page.locator('body')).not.toContainText('GRG_SYNTHETIC');
     await expect(page.locator(SELECTORS.CASH_APP_PAY_TOKENIZE_BUTTON)).toBeEnabled();
     await expect(page.locator(SELECTORS.CASH_APP_PAY_PURCHASE_BUTTON)).toBeDisabled();
     // Approval alone doesn't create a payment method.

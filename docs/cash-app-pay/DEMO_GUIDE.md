@@ -18,7 +18,8 @@ Afterpay gateway.
    downloads the SDK's `cashAppPay.js` chunk) with `redirectURL` set to this page, registers the
    event handlers, then calls `setup()` and `beginCheckout({ amount })`.
 4. On `cashAppApproved` (Pay Kit's approval, unmodified) the page keeps the approval, shows the
-   cashtag, grant ID and grant expiry, and enables **Tokenize**. No payment method exists yet.
+   cashtag, grant expiry and "Generated" in place of the grant ID (the ID itself stays out of the
+   DOM), and enables **Tokenize**. No payment method exists yet.
 5. **Tokenize** calls `tokenize(approval, fields)`. The page builds `fields` from its inputs, one
    per Spreedly field: each non-empty input under its field name (`email`, `full_name`,
    `first_name`, `last_name`, `company`, `phone_number`, the billing address fields and the
