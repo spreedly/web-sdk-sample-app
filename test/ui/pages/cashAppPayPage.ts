@@ -68,13 +68,15 @@ export const cashAppPayPage = {
         removeEventListener(type: string, listener: (data?: unknown) => void) {
           listeners[type] = (listeners[type] || []).filter(l => l !== listener);
         },
-        async render(target: string, options: Record<string, unknown>) {
-          stub.calls.render.push({ options, target });
+        async render(target, options) {
+          const targetLabel = typeof target === 'string' ? target : target?.id || '';
+          stub.calls.render.push({ options, target: targetLabel });
+          const host = typeof target === 'string' ? document.querySelector(target) : target;
           const button = document.createElement('button');
           button.id = 'stub-cash-app-button';
           button.type = 'button';
           button.textContent = 'Cash App Pay (stub)';
-          document.querySelector(target)?.appendChild(button);
+          host?.appendChild(button);
           return { begin() {}, destroy: removeButton };
         },
         restart() {
@@ -154,6 +156,17 @@ export const cashAppPayPage = {
       }
     });
     return bodies;
+  },
+
+  /**
+   * The specs below drive `SpreedlyCashAppPay.load()`. The Express Checkout bundle otherwise
+   * opens the form placement.
+   */
+  forceStandalone: async (page: Page) => {
+    const url = new URL(page.url());
+    if (url.searchParams.get('placement') === 'standalone') return;
+    url.searchParams.set('placement', 'standalone');
+    await page.goto(url.toString());
   },
 
   /** Resolves true once the demo is ready, false when this SDK build has no SpreedlyCashAppPay */

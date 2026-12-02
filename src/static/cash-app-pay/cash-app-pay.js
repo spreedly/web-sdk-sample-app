@@ -11,6 +11,9 @@
  */
 
 const CONTAINER_ID = 'cash-app-pay-container';
+const EC_CONTAINER_ID = 'cap-express-checkout-container';
+const EC_DIALOG_ID = 'cap-ec-dialog';
+const EC_DIALOG_CONTAINER_ID = 'cap-ec-dialog-container';
 
 // Sandbox Cash App Pay identifiers. The payment scope must contain the Cash App merchant that the
 // Afterpay gateway's account maps to, or the purchase fails with PAYMENT_INVALID_SCOPE_MISMATCH.
@@ -19,6 +22,7 @@ const CASH_APP_CLIENT_ID = 'CAS-CI_AFTERPAY';
 const CASH_APP_MERCHANT_ID = 'MMI_9n4inqf7blklgqhktm6oqvuw8';
 
 let cashAppInstance = null;
+let checkout = null;
 let latestMountId = 0;
 let lastApproval = null;
 let lastToken = null;
@@ -43,6 +47,11 @@ function initElements() {
   elements.btnSize = document.getElementById('cap-btn-size');
   elements.btnWidth = document.getElementById('cap-btn-width');
   elements.container = document.getElementById(CONTAINER_ID);
+  elements.ecContainer = document.getElementById(EC_CONTAINER_ID);
+  elements.ecOpenBtn = document.getElementById('cap-ec-open-btn');
+  elements.ecDialog = document.getElementById(EC_DIALOG_ID);
+  elements.ecDisplayRow = document.getElementById('cap-ec-display-row');
+  elements.placementSection = document.getElementById('cap-placement-section');
   elements.resultCard = document.getElementById('result-card');
   elements.resultTitle = document.getElementById('result-title');
   elements.resultCashtag = document.getElementById('result-cashtag');
@@ -239,6 +248,174 @@ function registerEvents(instance) {
   });
 }
 
+function placement() {
+  return document.querySelector('input[name="cap-placement"]:checked')?.value || 'standalone';
+}
+
+function ecDisplay() {
+  return document.querySelector('input[name="cap-ec-display"]:checked')?.value || 'embedded';
+}
+
+function payButtonText() {
+  const cents = getAmountCents();
+  const dollars = cents === null ? '0.00' : (cents / 100).toFixed(2);
+  return `Pay $${dollars}`;
+}
+
+function showPlacement() {
+  const inForm = placement() === 'express-checkout';
+  const embedded = ecDisplay() === 'embedded';
+  elements.container.classList.toggle('hidden', inForm);
+  elements.ecContainer.classList.toggle('hidden', !inForm || !embedded);
+  elements.ecOpenBtn.classList.toggle('hidden', !inForm || embedded);
+  elements.ecDisplayRow.classList.toggle('hidden', !inForm);
+  if (!inForm || embedded) elements.ecDialog.classList.add('hidden');
+}
+
+/** Inside the Express Checkout form by default on that bundle; ?placement=standalone opts out. */
+function initPlacement() {
+  const available = typeof window.SpreedlyExpressCheckout === 'function';
+  const requested = new URLSearchParams(window.location.search).get('placement');
+  const initial = available && requested !== 'standalone' ? 'express-checkout' : 'standalone';
+  document.querySelectorAll('input[name="cap-placement"]').forEach(radio => {
+    radio.checked = radio.value === initial;
+  });
+  elements.placementSection.classList.toggle('hidden', !available);
+  showPlacement();
+}
+
+function expressCheckoutOptions() {
+  const scopeId =
+    new URLSearchParams(window.location.search).get('cashAppScope') || CASH_APP_MERCHANT_ID;
+  return {
+    parentContainerId: ecDisplay() === 'dialog' ? EC_DIALOG_CONTAINER_ID : EC_CONTAINER_ID,
+    uiConfig: { textConfig: { title: 'Payment details', submitBtnText: payButtonText() } },
+    cashApp: {
+      amount: getAmountCents(),
+      button: getButtonOptions(),
+      clientId: CASH_APP_CLIENT_ID,
+      currency: 'USD',
+      environment: 'sandbox',
+      merchantId: scopeId,
+      redirectURL: getRedirectURL(),
+      referenceId: getReferenceId(),
+    },
+  };
+}
+
+function onCheckoutDetailsChange() {
+  if (placement() !== 'express-checkout') {
+    if (cashAppInstance?.isInitialized()) beginCheckout();
+    return;
+  }
+  if (!checkout) return;
+  const amount = getAmountCents();
+  if (amount === null) {
+    SpreedlyUtils.showStatus('status-message', 'Enter an order total greater than 0.', 'error');
+    return;
+  }
+  checkout.setCashAppCheckout({ amount, currency: 'USD', referenceId: getReferenceId() });
+  checkout.updateTextElement('submitBtnText', payButtonText());
+  logEvent(`setCashAppCheckout({ amount: ${amount} })`, 'info');
+}
+
+async function mountCheckout() {
+  showPlacement();
+  if (placement() === 'express-checkout') {
+    await mountExpressCheckout();
+    return;
+  }
+  if (checkout) {
+    checkout.close(true);
+    checkout = null;
+  }
+  await mountCashAppPay();
+}
+
+async function mountExpressCheckout() {
+  const mountId = ++latestMountId;
+  if (cashAppInstance) {
+    cashAppInstance.destroy();
+    cashAppInstance = null;
+  }
+  if (checkout) {
+    checkout.close(true);
+    checkout = null;
+  }
+  elements.container.innerHTML = '';
+  elements.ecContainer.innerHTML = '';
+  document.getElementById(EC_DIALOG_CONTAINER_ID).innerHTML = '';
+  elements.ecDialog.classList.add('hidden');
+  resetResult();
+  SpreedlyUtils.hideStatus('status-message');
+  showPlacement();
+
+  const amount = getAmountCents();
+  if (amount === null) {
+    SpreedlyUtils.showStatus('status-message', 'Enter an order total greater than 0.', 'error');
+    return;
+  }
+
+  let authDetails;
+  try {
+    authDetails = await fetchAuthDetails();
+  } catch (error) {
+    if (mountId !== latestMountId) return;
+    logEvent(`Auth params failed: ${error.message}`, 'error');
+    SpreedlyUtils.showStatus('status-message', 'Could not fetch auth params.', 'error');
+    return;
+  }
+  if (mountId !== latestMountId) return;
+
+  checkout = new window.SpreedlyExpressCheckout(authDetails);
+  if (typeof checkout.setCashAppCheckout !== 'function') {
+    checkout.close(true);
+    checkout = null;
+    SpreedlyUtils.showStatus(
+      'status-message',
+      'This Express Checkout build has no cashApp option yet. Run checkout-web-sdk locally.',
+      'error'
+    );
+    return;
+  }
+
+  registerEvents(checkout);
+  checkout.on('ready', () => logEvent('Express Checkout form ready'));
+  checkout.on('tokenGenerated', response => {
+    const token = response?.tokenResponse?.payment_method?.token;
+    logEvent(token ? `tokenGenerated — card ${token}` : 'tokenGenerated', 'info');
+  });
+  checkout.on('error', error => {
+    logEvent(`Express Checkout error: ${JSON.stringify(error)}`, 'error');
+  });
+
+  if (ecDisplay() === 'embedded') {
+    openExpressCheckout();
+  } else {
+    logEvent('Press Open payment form to show the merchant dialog', 'info');
+  }
+}
+
+function openExpressCheckout() {
+  if (!checkout) return;
+  if (getAmountCents() === null) {
+    SpreedlyUtils.showStatus('status-message', 'Enter an order total greater than 0.', 'error');
+    return;
+  }
+  if (ecDisplay() === 'dialog') {
+    elements.ecDialog.classList.remove('hidden');
+    logEvent('Merchant dialog opened');
+  }
+  checkout.expressCheckout(expressCheckoutOptions());
+}
+
+function closeDialog() {
+  if (!elements.ecDialog || elements.ecDialog.classList.contains('hidden')) return;
+  checkout?.close();
+  elements.ecDialog.classList.add('hidden');
+  logEvent('Merchant dialog closed');
+}
+
 /** Destroys any current instance and starts a fresh checkout with the current controls */
 async function mountCashAppPay() {
   // load() is async: a remount started meanwhile makes this one stale.
@@ -321,18 +498,22 @@ async function beginCheckout() {
  * request) so pressing Tokenize again retries without a new approval.
  */
 async function tokenize() {
-  if (!cashAppInstance || !lastApproval) return;
+  const inForm = placement() === 'express-checkout';
+  const target = inForm ? checkout : cashAppInstance;
+  if (!target || !lastApproval) return;
 
   const paymentMethod = getPaymentMethodFields();
-  const instance = cashAppInstance;
   SpreedlyUtils.setButtonLoading('cap-tokenize-btn', true, 'Tokenizing...');
   logEvent(`tokenize() with ${Object.keys(paymentMethod).join(', ') || 'no fields'}`, 'info');
-  const { error } = await instance.tokenize(lastApproval, paymentMethod);
-  if (error && instance === cashAppInstance) {
+  const { error } = inForm
+    ? await target.tokenizeCashApp(lastApproval, paymentMethod)
+    : await target.tokenize(lastApproval, paymentMethod);
+  const stillCurrent = inForm ? target === checkout : target === cashAppInstance;
+  if (error && stillCurrent) {
     elements.resultCard.classList.add('error');
     // Before re-enabling the button, so a retry never reuses the spent nonce.
     try {
-      instance.updateAuthDetails(await fetchAuthDetails());
+      target.updateAuthDetails(await fetchAuthDetails());
       logEvent('updateAuthDetails() — press Tokenize to retry', 'info');
     } catch (authError) {
       logEvent(`Could not refresh auth details: ${authError.message}`, 'error');
@@ -383,17 +564,24 @@ async function purchase() {
 }
 
 function wireControls() {
-  elements.amount.addEventListener('change', () => {
-    if (cashAppInstance?.isInitialized()) beginCheckout();
-  });
-  elements.reference.addEventListener('change', () => {
-    if (cashAppInstance?.isInitialized()) beginCheckout();
-  });
+  elements.amount.addEventListener('change', onCheckoutDetailsChange);
+  elements.reference.addEventListener('change', onCheckoutDetailsChange);
   document.querySelectorAll('.cap-remount').forEach(control => {
     control.addEventListener('change', () => {
       logEvent('Button option changed — rebuilding', 'info');
-      mountCashAppPay();
+      mountCheckout();
     });
+  });
+  document
+    .querySelectorAll('input[name="cap-placement"], input[name="cap-ec-display"]')
+    .forEach(radio => radio.addEventListener('change', () => mountCheckout()));
+  elements.ecOpenBtn.addEventListener('click', openExpressCheckout);
+  document.getElementById('cap-ec-dialog-close').addEventListener('click', closeDialog);
+  elements.ecDialog.addEventListener('click', event => {
+    if (event.target === elements.ecDialog) closeDialog();
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape') closeDialog();
   });
   // Metadata rows are added later, so listen on the container rather than on each input.
   elements.paymentMethodFields.addEventListener('input', renderPaymentMethodPreview);
@@ -408,7 +596,10 @@ function wireControls() {
     const sdkType = encodeURIComponent(SpreedlyUtils.getSDKType());
     window.location.href = `${window.location.origin}/cash-app-pay/index.html?sdk=${sdkType}`;
   });
-  window.addEventListener('beforeunload', () => cashAppInstance?.destroy());
+  window.addEventListener('beforeunload', () => {
+    cashAppInstance?.destroy();
+    checkout?.close(true);
+  });
 }
 
 function init() {
@@ -428,8 +619,9 @@ function init() {
 
     elements.loadingState.classList.add('hidden');
     elements.workspace.classList.remove('hidden');
+    initPlacement();
     wireControls();
-    await mountCashAppPay();
+    await mountCheckout();
   });
 }
 

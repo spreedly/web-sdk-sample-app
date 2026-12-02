@@ -151,6 +151,26 @@ Supply `merchantId` or `brandId`. `load()` rejects if neither is set. When both 
 `monochromeDark`, `monochromeLight` and `green` and a `label` option, but the Pay Kit Block serves
 (`v1/pay.js` 1.0.33) rejects those themes and ignores `label`, so the SDK doesn't accept them yet.
 
+## Express Checkout
+
+`SpreedlyExpressCheckout` draws Cash App Pay above its card form when `expressCheckout()` gets a
+`cashApp` option. Your page still loads Pay Kit. The events are the same ones as the standalone
+class, fired on the Express Checkout instance. Card tokens still arrive on `tokenGenerated`.
+
+| Method | Behavior |
+|--------|----------|
+| `expressCheckout({ cashApp })` | `ExpressCheckoutCashAppConfig`: a [`CashAppPayConfig`](#cashapppayconfig) without `authDetails` or `renderTarget`. `amount` (cents) is required. `currency` is `'USD'` when set. `button.width` defaults to `'full'`. Embedded mode only (`parentContainerId`): draws a wallet row above the iframe (the Pay Kit button, then a divider), shown once the button has rendered. Dialog mode opens the card form without the row. An invalid option and dialog mode do not throw: the form mounts without the button, and `cashAppError` fires with `DEVELOPER_ERROR`. |
+| `setCashAppCheckout({ amount, currency?, referenceId? })` | Same update as a later [`beginCheckout()`](#begincheckoutoptions-promise). Kept for the next `expressCheckout()` call. An invalid amount fires `cashAppError` with `DEVELOPER_ERROR` and leaves the previous amount. Logs a warning and does nothing without a `cashApp` option. |
+| `tokenizeCashApp(approved, paymentMethod?)` | Same as [`tokenize()`](#tokenizeapproved-paymentmethod-promise). Resolves to `{ token, grantId, paymentMethod }` or `{ error }`. |
+| `restartCashApp()` | Same as [`restart()`](#restart-void). The card form stays. Logs a warning and does nothing without a `cashApp` option. |
+| `updateAuthDetails(authDetails)` | Replaces the auth details of the card form and the Cash App Pay button together, and those used by the next `expressCheckout()` call. Call it after `cashAppError` with `TOKENIZATION_FAILED`. Throws if a field is missing or `environment_key` / `certificate_token` changed. |
+| `close()` / `destroy()` | Removes the form and the wallet row and destroys the Cash App Pay button. |
+
+`submitParams` and `updateSubmitParams()` apply to card tokens only. `googlePay` may be set on
+the same `expressCheckout()` call: Google's button is drawn first, then the Cash App Pay button,
+then one divider. A wallet that fails is removed from the row without taking the other one or
+the card form with it.
+
 ## Events
 
 | Event | Payload | When |

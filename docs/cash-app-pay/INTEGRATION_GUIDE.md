@@ -215,6 +215,69 @@ The shopper's details aren't kept across the redirect, so store what you need (f
 Pointing `redirectURL` at the checkout page itself works well: the same code handles both cases.
 `redirectURL` must be `https` (http is allowed only on `localhost` for development).
 
+## Cash App Pay inside Express Checkout
+
+`SpreedlyExpressCheckout` draws the Cash App Pay button above its card form when
+`expressCheckout()` is given a `cashApp` option. It takes the same configuration as
+`SpreedlyCashAppPay.load()` except `authDetails`, which the form already has, and `renderTarget`,
+which the form owns. `amount` is required, in cents, so the button is drawn by `expressCheckout()`
+itself. `button.width` defaults to `'full'`.
+
+Your page still loads Pay Kit. Pass `parentContainerId` so the form is embedded. Express Checkout's
+own dialog mode (no `parentContainerId`) opens the card form without the button and fires
+`cashAppError` with `DEVELOPER_ERROR`. For a modal, embed the form in your own dialog, and make
+that container visible before `expressCheckout()`. Give it a height that fits the button row plus
+the form.
+
+```javascript
+const checkout = new SpreedlyExpressCheckout(authDetails);
+
+checkout.on('cashAppApproved', async approved => {
+  const { token, grantId, error } = await checkout.tokenizeCashApp(approved, {
+    email: 'shopper@example.com',
+    first_name: 'Jane',
+    last_name: 'Shopper',
+  });
+  if (!error) await chargeOnServer(token, grantId);
+});
+checkout.on('tokenGenerated', () => {
+  // A card entered in the form. Not a Cash App payment method.
+});
+
+checkout.expressCheckout({
+  parentContainerId: 'payment-container',
+  uiConfig: { textConfig: { title: 'Payment details', submitBtnText: 'Pay $42.00' } },
+  cashApp: {
+    clientId: 'CAS-CI_YOUR_CLIENT_ID',
+    merchantId: 'YOUR_CASH_APP_MERCHANT_ID',
+    redirectURL: 'https://shop.example/checkout',
+    amount: 4200, // cents
+    currency: 'USD',
+  },
+});
+```
+
+The wallet row is on your page, above the card-form iframe: the Cash App Pay button, then
+"or pay with card" (`walletDividerText`). It appears once Pay Kit has rendered the button. Cash
+App results arrive on the same `cashApp*` events; card tokens still arrive on `tokenGenerated`.
+Register the listeners before `expressCheckout()`. On a mobile redirect return, call
+`expressCheckout({ cashApp })` during page load: the approval can arrive as soon as Pay Kit
+initializes, before the button is drawn.
+
+`googlePay` and `cashApp` can both be set. The row then has Google's button, then the Cash App
+Pay button, then the one divider.
+
+| Method | What it does |
+|--------|----------------|
+| `setCashAppCheckout({ amount, currency?, referenceId? })` | Updates the amount before the shopper interacts. After that Pay Kit answers `UPDATE_REJECTED`; call `restartCashApp()`, then this method. The value is kept for the next `expressCheckout()` on this instance. |
+| `tokenizeCashApp(approved, paymentMethod)` | Same as [`tokenize()`](#5-tokenize). The card form's fields are not used. |
+| `restartCashApp()` | Same as `restart()`. The card form stays. |
+| `updateAuthDetails(authDetails)` | Replaces the auth details of the card form and the Cash App Pay button together. Call it after `TOKENIZATION_FAILED`, then `tokenizeCashApp()` again with the same approval. |
+
+An invalid `cashApp` option does not throw. The card form still mounts, and `cashAppError` fires
+with `DEVELOPER_ERROR`. `close()`, a successful `setRecache()`, and another `expressCheckout()`
+call remove the button.
+
 ## Single-page apps
 
 Call `restart()` when the shopper navigates away from checkout, and `destroy()` when you no
@@ -247,8 +310,10 @@ testing, since Pay Kit may call other Block hosts.
 | `NOT_APPROVED` | `tokenize()` was called without the current request's `cashAppApproved` payload: before any approval, after `restart()`, or with another approval. |
 | `INVALID_PAYMENT_METHOD` | `tokenize()`'s `paymentMethod` isn't an object. |
 | `TOKENIZATION_FAILED` | Spreedly didn't create the payment method (e.g. it rejected a `payment_method` field). `details` is `{ message, status?, errors? }` from Spreedly's response. The request may have used the `nonce`: fix the fields if needed, pass new auth details to `updateAuthDetails()`, then call `tokenize()` again with the same approval. |
+| `DEVELOPER_ERROR` | Express Checkout only. The `cashApp` option was rejected before Pay Kit: dialog mode (no `parentContainerId`), or an `amount`, `currency` or `referenceId` the form will not mount. The card form still opens. `SpreedlyCashAppPay.load()` does not emit this; it rejects. |
 
 Configuration mistakes (missing `clientId`, bad `redirectURL`, invalid auth details) make
-`load()` reject.
+`load()` reject. The same mistakes on `expressCheckout({ cashApp })` do not throw: the card form
+mounts and `cashAppError` fires with `DEVELOPER_ERROR`.
 
 See [API_REFERENCE.md](./API_REFERENCE.md) for the full surface.

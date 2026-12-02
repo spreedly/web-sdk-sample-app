@@ -36,9 +36,15 @@ Afterpay gateway.
 
 Controls:
 
-- **Order total**: calls `beginCheckout()` again, which updates the request until the shopper
-  interacts.
+- **Order total**: calls `beginCheckout()` again (or `setCashAppCheckout()` inside the Express
+  Checkout form), which updates the request until the shopper interacts.
 - **Reference ID**: the customer request's `referenceId`, also sent as the purchase's `order_id`.
+- **Placement** (Express Checkout bundle only): **Inside the Express Checkout form** is the default
+  and draws the Cash App Pay button in the wallet row above the card form
+  (`expressCheckout({ cashApp })`). **Standalone button** is today's `SpreedlyCashAppPay.load()`
+  demo; `?placement=standalone` selects it. **Merchant dialog** embeds that same form in the
+  page's own dialog. A card token from the form is logged and does not start the Afterpay
+  purchase.
 - **Shopper, Billing address, Shipping address, metadata**: read when you press **Tokenize**, so
   you can change them after approving. Empty inputs are left out; an empty `country` lets the SDK
   default it to `US`. Neither the page nor the SDK validates them; Spreedly does, and a rejected

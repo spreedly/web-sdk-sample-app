@@ -21,6 +21,7 @@ test.describe('Cash App Pay', () => {
     paymentMethodRequests = cashAppPayPage.capturePaymentMethodRequests(page);
     await page.goto(MONOREPO_URLS.BASE);
     await landingPage.clickOnCashAppPayButton(page);
+    await cashAppPayPage.forceStandalone(page);
     const ready = await cashAppPayPage.waitForDemo(page);
     test.skip(!ready, 'The loaded SDK build has no SpreedlyCashAppPay yet');
   });
@@ -196,6 +197,7 @@ test.describe('Cash App Pay — Spreedly rejects the payment method', () => {
     const paymentMethodRequests = cashAppPayPage.capturePaymentMethodRequests(page);
     await page.goto(MONOREPO_URLS.BASE);
     await landingPage.clickOnCashAppPayButton(page);
+    await cashAppPayPage.forceStandalone(page);
     const ready = await cashAppPayPage.waitForDemo(page);
     test.skip(!ready, 'The loaded SDK build has no SpreedlyCashAppPay yet');
 
