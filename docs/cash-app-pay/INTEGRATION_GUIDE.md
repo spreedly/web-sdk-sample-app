@@ -94,7 +94,8 @@ App customer request and renders the button.
 If the cart total changes before the shopper interacts, call `beginCheckout()` again with the new
 amount; the request is updated in place. Once the shopper has scanned the QR code or been
 redirected, Pay Kit refuses changes and you get `cashAppError` / `UPDATE_REJECTED`. Call
-`restart()` and then `beginCheckout()` to start over.
+`restart()` and then `beginCheckout()` to start over. The same applies to a page the shopper
+returns to after a mobile redirect; see [Mobile redirect](#mobile-redirect).
 
 ### 4. The shopper approves
 
@@ -125,6 +126,37 @@ async function onApproved(approved) {
 
 You can call it straight from the `cashAppApproved` handler, or later, for example when the
 shopper presses your Pay button, as long as the grant hasn't expired.
+
+#### Why `tokenize()` is a separate call
+
+The SDK doesn't create the payment method when the shopper approves. It hands you the approval
+and waits for you to call `tokenize()`, for two reasons.
+
+**The redirect flow loses your page state.** On mobile the shopper leaves your page for the Cash
+App app and comes back to `redirectURL`, which loads the page again from scratch. Anything the
+shopper typed into your form (email, name, address) is gone, and the SDK can't hold it for you
+across a reload. If the SDK tokenized at approval time, it would have to do so with data it no
+longer has. Because `tokenize()` is yours to call, you can restore the shopper's details after the
+redirect (see [Mobile redirect](#mobile-redirect)), and use the `grantId` that Pay Kit reports
+again on the return page, then ask for the payment method.
+
+**You choose how the payment is made.** Cash App's own documentation has you send the grant ID
+(`grants.payment.grantId`) to your backend, which creates the payment. With Spreedly there are two
+ways to do that:
+
+1. **Tokenize in the browser, then purchase.** Call `tokenize()` to create the Spreedly payment
+   method from the page, then send `token` and `grantId` to your server for the purchase (step 6).
+   This is the flow this guide describes.
+2. **Tokenize and purchase in one backend call.** Skip `tokenize()` and send only the `grantId`
+   (plus the shopper's details) to one endpoint on your server. That endpoint creates the Spreedly
+   payment method and then runs the purchase with the grant. The SDK doesn't do this for you: it is
+   two Spreedly API calls that you make from your server, and the browser makes one request.
+
+Either way the grant is used once and expires (`grants.payment.expiresAt`), so tokenize and charge
+promptly.
+
+A separate call also lets a failed tokenization be retried with the same approval, without
+sending the shopper back to Cash App (see below).
 
 `paymentMethod` takes any Spreedly `payment_method` fields, in Spreedly's snake_case names:
 `email`, `first_name`, `last_name`, `full_name`, `address1`, `city`, `state`, `zip`,
@@ -209,11 +241,32 @@ cashApp.on('cashAppApproved', async approved => {
 await cashApp.setup();
 ```
 
-The shopper's details aren't kept across the redirect, so store what you need (for example in
-`sessionStorage`) before they leave.
+The page reloads on return, so the shopper's form data is gone. Store what you need to call
+`tokenize()` (for example email and name in `sessionStorage`) before they leave, and restore it on
+return. This is why `tokenize()` is a [separate call](#why-tokenize-is-a-separate-call). Don't
+store the grant ID: Pay Kit reports it again in `cashAppApproved` on the return page.
 
 Pointing `redirectURL` at the checkout page itself works well: the same code handles both cases.
 `redirectURL` must be `https` (http is allowed only on `localhost` for development).
+
+### A returning page can't change the request
+
+When Cash App sends the shopper back, it adds a `cash_request_id` query parameter to the URL.
+Pay Kit reads it on initialization to tell whether this page load continues an earlier customer
+request or starts a fresh one. If it continues one, the request is already in progress, so Pay Kit
+rejects any update to it: a new `amount` or `referenceId`, whether from `beginCheckout()`, Express
+Checkout's `setCashAppCheckout()` or a change to your cart. The SDK reports that as `cashAppError`
+with code `UPDATE_REJECTED`, and `beginCheckout()` resolves to `{ error }`.
+
+So, on a return page:
+
+- Don't let the shopper edit the total or reference. If they must, call `restart()` and then
+  `beginCheckout()`, which creates a new request.
+- To start a fresh checkout, load your page without `cash_request_id` in the URL. Reloading the page
+  with the parameter still in it resumes the old request.
+- Approval still arrives as usual. Call `tokenize()` with it and the restored shopper details.
+
+The SDK doesn't read `cash_request_id` itself; the behavior comes from Pay Kit.
 
 ## Cash App Pay inside Express Checkout
 
@@ -306,7 +359,7 @@ testing, since Pay Kit may call other Block hosts.
 | `INVALID_CHECKOUT_OPTIONS` | `amount` isn't a positive integer, `currency` isn't USD, or `referenceId` is invalid. |
 | `CUSTOMER_REQUEST_FAILED` | Pay Kit rejected the customer request, or reported the request failed. |
 | `RENDER_FAILED` | Pay Kit couldn't render into `renderTarget`. |
-| `UPDATE_REJECTED` | The amount can't change any more. Call `restart()`. |
+| `UPDATE_REJECTED` | A later `beginCheckout()` (or `setCashAppCheckout()`) couldn't update the request: Pay Kit refused it (`update()` returned false) or threw. Pay Kit allows updates only until the shopper interacts (scans the QR code, is redirected) and never on a page reached through a redirect return (`cash_request_id` in the URL). Call `restart()`, then `beginCheckout()`. `details` carries Pay Kit's error when it threw. |
 | `NOT_APPROVED` | `tokenize()` was called without the current request's `cashAppApproved` payload: before any approval, after `restart()`, or with another approval. |
 | `INVALID_PAYMENT_METHOD` | `tokenize()`'s `paymentMethod` isn't an object. |
 | `TOKENIZATION_FAILED` | Spreedly didn't create the payment method (e.g. it rejected a `payment_method` field). `details` is `{ message, status?, errors? }` from Spreedly's response. The request may have used the `nonce`: fix the fields if needed, pass new auth details to `updateAuthDetails()`, then call `tokenize()` again with the same approval. |

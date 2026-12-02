@@ -37,7 +37,9 @@ Afterpay gateway.
 Controls:
 
 - **Order total**: calls `beginCheckout()` again (or `setCashAppCheckout()` inside the Express
-  Checkout form), which updates the request until the shopper interacts.
+  Checkout form), which updates the request until the shopper interacts. After a mobile redirect
+  return (`cash_request_id` in the URL), Pay Kit refuses the update and the page shows
+  `UPDATE_REJECTED`; press **New checkout** to start over.
 - **Reference ID**: the customer request's `referenceId`, also sent as the purchase's `order_id`.
 - **Placement** (Express Checkout bundle only): **Inside the Express Checkout form** is the default
   and draws the Cash App Pay button in the wallet row above the card form

@@ -39,7 +39,10 @@ again returns the same result.
 
 First call: creates the Pay Kit customer request and renders the button into `renderTarget`.
 Later calls: update the amount / `referenceId` of the current request. Resolves `{}` or
-`{ error }`.
+`{ error }`. Pay Kit allows an update only until the shopper interacts, and never on a page
+reached through a mobile redirect return (Cash App adds `cash_request_id` to the URL). Otherwise
+`cashAppError` fires with `UPDATE_REJECTED` and the call resolves `{ error }`; call `restart()` to
+start a new request. See [Mobile redirect](./INTEGRATION_GUIDE.md#mobile-redirect).
 
 | Option | Type | Required | Description |
 |--------|------|----------|-------------|
@@ -64,6 +67,11 @@ comes back as `TOKENIZATION_FAILED` with Spreedly's `errors` in `details`. The o
 when you call `tokenize()`, so changing it afterwards doesn't affect the request. A call made while
 another is still running resolves `{ error }` without a request or an event. The grant is not sent
 to Spreedly.
+
+`tokenize()` is separate from approval because a mobile redirect reloads your page and loses the
+shopper's form data: you restore it and tokenize after the return. You can also skip it and send
+the `grantId` to your server, which creates the payment method and runs the purchase. See
+[Why `tokenize()` is a separate call](./INTEGRATION_GUIDE.md#why-tokenize-is-a-separate-call).
 
 ```javascript
 cashApp.on('cashAppApproved', async approved => {
