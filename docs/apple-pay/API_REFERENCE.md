@@ -513,7 +513,7 @@ encrypted token. Fields Apple didn't send are left out.
 
 | Field | Type | Source |
 |-------|------|--------|
-| `displayName` | `string` | Apple's `paymentMethod.displayName` |
+| `displayName` | `string` | Apple's `paymentMethod.displayName`: the card's network and its own last four digits, as Wallet shows them (for example "Amex 1234"). Spreedly doesn't receive it, so it isn't in the payment method. Save it from this event if you want to show it later. |
 | `cardNetwork` | `string` | Apple's `paymentMethod.network` |
 | `paymentMethodType` | `'debit' \| 'credit' \| 'prepaid' \| 'store'` | Apple's `paymentMethod.type` |
 | `billingContact` | `ApplePayPaymentContact` | As Apple returned it |
