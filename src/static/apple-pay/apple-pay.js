@@ -477,7 +477,7 @@ function onPaymentStateUnknown(code) {
 function describeTokenType(result) {
   return result.isMerchantToken
     ? `Merchant token ${result.merchantTokenIdentifier}.`
-    : 'Device token (not a merchant token).';
+    : 'Device token.';
 }
 
 async function onTokenGenerated(result) {
