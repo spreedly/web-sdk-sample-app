@@ -13,7 +13,6 @@ import {
   getValidTwoDigitExpiryString,
 } from '../util/test-constants';
 
-// Every case failed in CI run 44890401070. Skipped while the flow is under maintenance.
 test.describe.skip('Token Generation', () => {
 
   test('should generate token and validate API response structure in express checkout with allow expired date option and allow blank name option', async ({ page }) => {

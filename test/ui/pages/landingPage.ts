@@ -62,6 +62,11 @@ export const landingPage = {
         await expect(googlePayButton).toBeVisible();
         await googlePayButton.click();
     },
+    clickOnApplePayButton: async (page: Page) => {
+        const applePayButton = await showFlowCard(page, SELECTORS.APPLE_PAY_FLOW_CARD);
+        await expect(applePayButton).toBeVisible();
+        await applePayButton.click();
+    },
     clickOnPPCPDirectButton: async (page: Page) => {
         const ppcpDirectButton = await showFlowCard(page, SELECTORS.PPCP_DIRECT_BUTTON);
         await expect(ppcpDirectButton).toBeVisible();

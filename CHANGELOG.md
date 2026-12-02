@@ -5,6 +5,17 @@ All notable changes to the Spreedly Web SDK will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Sample app
+
+- **Backend-mediated Paze checkout** (HC-2101): new `POST /api/v1/paze/sessions`, `/paze/sessions/:sessionId/review` and `/paze/sessions/:sessionId/complete`. The backend calls Paze and creates the Spreedly payment method; the Paze access token and `securedPayload` never reach the app. It keeps one Paze access token per checkout, as the Paze team advised, and mints a new one only near expiry or on a 401. `transactionCurrency` follows [Paze's sessions/create API](https://developer.paze.com/public/reference/post_v1-checkout-sessions-create).
+- **Removed** `POST /api/v1/paze/oauth/token` (HC-2101). It handed a Paze access token to the mobile apps, which then called Paze themselves; they now use the session routes above.
+
+### Documentation
+
+- **Mobile WebViews** (HC-2110): new `docs/webview/INTEGRATION_GUIDE.md` on running the checkout inside an iOS `WKWebView`, Android `WebView` or hybrid shell. It states that WebViews are not tested or certified, recommends the native SDKs for apps, and gives short hints for the card form, Google Pay (links to Google's WebView guides) and 3DS2 (third-party cookies, iframe navigation, 3DS1 return URL). The Google Pay, 3DS and tokenization guides link to it.
+
 ## [1.11.0] - 2026-11-25
 
 ### Added

@@ -93,12 +93,14 @@ Do not reintroduce `POST /api/v1/payment_methods` as a forwarder to
   not the web client id), `PAZE_SIGNING_KID`, `PAZE_SIGNING_PRIVATE_KEY` (PKCS#8 PEM, line
   breaks may be `\n`), `PAZE_DEMO_API_KEY` (callers send it as `X-Demo-Api-Key`), optional
   `PAZE_TOKEN_URL`. There is no endpoint that hands a Paze access token to the app: the old
-  `POST /api/v1/paze/oauth/token` was removed because the token must never reach a device.
+  `POST /api/v1/paze/oauth/token` was removed because the token must never reach a device. The
+  mobile apps used to fetch a token there and call Paze themselves; they now use only the session
+  routes below, so nothing calls it.
 - **Backend-mediated Paze checkout** (HC-2101; `POST /api/v1/paze/sessions`, `.../:sessionId/review`,
   `.../:sessionId/complete`; code in `src/paze/` + `src/controllers/paze-sessions.ts`). The backend
   mints one Paze access token per checkout at create (`/token` with `session_id`, which Paze
   requires), keeps it AES-GCM encrypted on the session record, and reuses it for review and complete,
-  per Paze's one-token-per-transaction guidance. It mints a new one only when the held token is
+  per Paze's one-token-per-transaction guidance (from the Paze team by email; recorded on HC-2101). It mints a new one only when the held token is
   within 30 s of `expires_in` or Paze answers 401, and drops it once Paze has answered complete or the
   session fails. It creates the Spreedly payment method from `securedPayload`, which never reaches the
   app; complete's optional `retained: true` sets both `payment_method.retained` and
@@ -127,12 +129,8 @@ Do not reintroduce `POST /api/v1/payment_methods` as a forwarder to
   Optional overrides in `src/config.ts`: `APPLE_PAY_MERCHANT_ID`,
   `APPLE_PAY_DISPLAY_NAME`, `APPLE_PAY_DOMAIN` (sent as `initiativeContext`, must be registered with
   Apple; defaults to the `PUBLIC_APP_ORIGIN` hostname), `APPLE_PAY_ENVIRONMENT` (default `sandbox`; set `production` for Apple's production
-  validation host). The test
-  pages: `apple-pay-test/` (plain Apple Pay JS, no SDK; not on the landing page) and, behind the
-  landing page's Apple Pay card (`apple-pay/`, a product page), `apple-pay-local-sdk/`. It loads
-  the SDK from the SDK dev servers on localhost:5000/:5173 of the computer showing it, because
-  Apple Pay isn't on the CDN yet. `?sdk-source=cdn` loads the CDN rc channel via `getSDKScriptUrl()`
-  instead; that build says it has no `SpreedlyApplePay` until the SDK's `main` includes Apple Pay.
+  validation host). `GET /api/v1/apple-pay/config` returns the merchant ID and that environment;
+  the demo turns on Apple's sandbox mode only when it's `sandbox`.
 
 ## Flows (landing page `src/static/index.html`; `?sdk=hosted-fields|express-checkout` threads through URLs)
 
@@ -145,7 +143,7 @@ Do not reintroduce `POST /api/v1/payment_methods` as a forwarder to
 | `purchase-with-3ds/` | 3DS **Global** (`sca_provider_key` server-side), `SpreedlyThreeDSLifecycle` + `serializeBrowserInfo` | HF + EC | `create-purchase-with-3ds` |
 | `purchase-with-3ds-gateway-specific/` | 3DS **gateway-specific** with full callback set incl. `onTriggerCompletion` → `transactions/:t/complete` → `event.finalize()` | HF + EC | `create-purchase-with-3ds-gateway-specific`, `complete` |
 | `ach-payments/` | ACH bank-account tokenize + $10 purchase. HF: two secure fields + merchant name/type inputs (`ach-payments.js`); EC: the prebuilt form in one iframe (`ach-form.js`) | HF `SpreedlyACHFields`; EC `SpreedlyACHForm` | `ach-purchase` |
-| `apple-pay/` → `apple-pay-local-sdk/`; `apple-pay-test/` | Apple Pay on the web. The landing card opens `apple-pay/`, a product page; Proceed opens `apple-pay-local-sdk/` with `?amount=` (the cart total), where the SDK draws Apple's button and runs the sheet (`SpreedlyApplePay` / `expressCheckout({ applePay })`). The page loads the SDK from the SDK dev servers on localhost:5000/:5173 of the computer showing it (Chrome only), or with `?sdk-source=cdn` (a link on the page) from the CDN rc channel. `?debug=1` shows failure switches. With `?sdk=express-checkout` the form opens embedded or in Express Checkout's pop-up (dialog mode); the page closes the pop-up after Apple Pay. `apple-pay-test/` is plain Apple Pay JS for setup checks, not linked | HF + EC / none | `apple-pay/validate`, `apple-pay/config`, `auth/params`, `simple-purchase` |
+| `apple-pay/` | Apple Pay on the web. The landing card opens `apple-pay/index.html`, a product page (three products at $0.50 to $1.50, at most 5 of each, from `apple-pay/products.js`); Proceed opens `apple-pay/checkout.html?cart=prod_1:2,...`, which prices the cart from `products.js` (never an amount in the URL), draws Apple's button and runs the sheet (`SpreedlyApplePay` / `expressCheckout({ applePay })`), with a settings panel and an event log. Purchases go to `POST /api/v1/apple-pay/purchase`, which refuses more than 1500 cents; the page also rejects a subtotal over $15.00. The SDK loads via `getSDKScriptUrl()` like the other pages. The test card number field (`testCardNumber`, prefilled with `4111111111111111`) marks the payment method as a test one (Spreedly's `test_card_number`). Staging needs it: its Spreedly environment isn't activated, so without it Spreedly refuses the payment with `errors.account_inactive`, even for Apple's sandbox test cards. Both pages set `data-banner-label`/`data-banner-text` on `<body>` for a demo banner. With `?sdk=express-checkout` the form opens embedded or in Express Checkout's pop-up (dialog mode); the page closes the pop-up after Apple Pay | HF + EC | `apple-pay/validate`, `apple-pay/config`, `apple-pay/purchase`, `auth/params` |
 | `offsite-payments/` | Hub: paypal/sprel via `setupOffsitePayment`; subpages `braintree/` (`SpreedlyBraintree`), `stripe-apm/` (`SpreedlyStripeAPM`), `ebanx/` (LATAM methods) | offsite APIs | `offsite-purchase`, `braintree-purchase`, `stripe-apm-purchase`, `create-purchase`, `transactions/:t`, `confirm` |
 | `google-pay/` | `SpreedlyGooglePay`: page loads `pay.js`, SDK draws Google's button + tokenizes in-sheet (merchant-page `payment_methods.json`); needs a local SDK build until the global reaches the rc CDN. With `?sdk=express-checkout`, the Placement radio defaults to EC's `googlePay` option (`?placement=standalone` opts out): wallet row above the EC iframe, embedded in the page or in the page's own dialog (never EC's dialog mode), card tokens via `tokenGenerated`. Purchase branches on `googlePayType`: `TOKENIZED_CARD` → no 3DS; otherwise 3DS Global (default) or gateway 3DS + `SpreedlyThreeDSLifecycle` | HF + EC | `auth/params`, `simple-purchase`, `create-purchase-with-3ds-gateway-specific`, `transactions/:t/complete`, `create-purchase-with-3ds` |
 

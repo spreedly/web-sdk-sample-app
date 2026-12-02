@@ -227,9 +227,8 @@ interface Config {
   // client settings. PAZE_MOBILE_LOGIN_ID is only the /token login.
   pazeEnvironment: PazeEnvironment | null;
   pazeClientContextKey: Buffer | null;
-  // Apple Pay (web): merchant validation and domain verification. Merchant ID, display name,
-  // domain and environment default to the Heroku sample app; the routes answer
-  // 503 not_configured / 404 until the certificate, key and verification file are set.
+  // Apple Pay (web): merchant validation and domain verification. Until the certificate, key and
+  // verification file are set, the routes answer 503 not_configured and 404.
   applePayMerchantId: string;
   applePayDisplayName: string;
   applePayDomain: string;
@@ -295,7 +294,7 @@ const config: Config = {
   // Sandbox unless production is asked for by name.
   applePayEnvironment:
     process.env.APPLE_PAY_ENVIRONMENT === 'production' ? 'production' : 'sandbox',
-  // PEMs are stored on one line with \n escapes, like PAZE_SIGNING_PRIVATE_KEY.
+  // PEMs may be stored on one line with \n escapes.
   applePayMerchantIdentityCert: (
     process.env.APPLE_PAY_MERCHANT_IDENTITY_CERT || ''
   ).replace(/\\n/g, '\n'),

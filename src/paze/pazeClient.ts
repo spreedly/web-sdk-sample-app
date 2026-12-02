@@ -8,7 +8,8 @@ import { deriveClientContext } from './clientContext';
 import { Transport, TransportError, TransportResponse } from './transport';
 
 // Every call the backend makes to Paze: /token, then sessions/create, review or complete. Paze's
-// best practice is one access token per checkout, so a caller that passes a PazeTokenHolder gets
+// best practice is one access token per checkout (the Paze team's guidance by email, recorded on
+// HC-2101), so a caller that passes a PazeTokenHolder gets
 // the token create minted reused for review and complete. A new one is minted only when the held
 // one is about to expire or Paze answers 401.
 

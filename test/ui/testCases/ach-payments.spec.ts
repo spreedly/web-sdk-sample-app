@@ -214,7 +214,6 @@ test.describe('ACH Payments', () => {
     await expect(errorMessage).toHaveText(ERROR_MESSAGES.ACH_INVALID_ACCOUNT_NUMBER);
   });
 
-  // Failed in CI run 44890401070. Skipped while the flow is under maintenance.
   test.skip('should show an error for an Express Checkout ACH payment with an invalid routing number', async ({
     page,
   }) => {
@@ -275,7 +274,6 @@ test.describe('ACH Payments', () => {
     await achPage.expectAccountNumberMasked(page);
   });
 
-  // Failed in CI run 44890401070. Skipped while the flow is under maintenance.
   test.skip('should process ACH payment with invalid routing number', async ({
     page,
   }) => {

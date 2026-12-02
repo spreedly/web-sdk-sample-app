@@ -76,6 +76,11 @@
                 <summary class="flow-group-summary">
                   <span class="flow-group-title">Card tokenization</span>
                   <span class="flow-group-count"></span>
+                  <span class="flow-group-tags">
+                    <span class="flow-badge">Merchant form</span>
+                    <span class="flow-badge">Hosted Fields</span>
+                    <span class="flow-badge">Recache CVV</span>
+                  </span>
                   <svg class="flow-group-chevron" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg>
                 </summary>
                 <div class="flow-cards">
@@ -89,7 +94,6 @@
                     <div class="flow-card-content">
                       <h3>Tokenize a Card</h3>
                       <p>Merchant-hosted form — only card number and CVV are Spreedly iframes</p>
-                      <span class="flow-badge flow-badge-maintenance">Under Maintenance</span>
                     </div>
                     <div class="flow-card-arrow">
                       <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
@@ -139,6 +143,12 @@
                 <summary class="flow-group-summary">
                   <span class="flow-group-title">Purchases and fraud checks</span>
                   <span class="flow-group-count"></span>
+                  <span class="flow-group-tags">
+                    <span class="flow-badge">Purchase</span>
+                    <span class="flow-badge">3DS Global</span>
+                    <span class="flow-badge">3DS Gateway</span>
+                    <span class="flow-badge flow-badge-stripe">Stripe Radar</span>
+                  </span>
                   <svg class="flow-group-chevron" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg>
                 </summary>
                 <div class="flow-cards">
@@ -190,7 +200,6 @@
                     <div class="flow-card-content">
                       <h3>Purchase with 3DS Gateway Specific</h3>
                       <p>Gateway-managed 3D Secure authentication</p>
-                      <span class="flow-badge">3DS Gateway</span>
                     </div>
                     <div class="flow-card-arrow">
                       <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
@@ -211,7 +220,6 @@
                       <h3>Stripe Radar</h3>
                       <p>Create a Radar fraud session with <code>sdk.stripeRadar</code> and charge via Stripe</p>
                       <span class="flow-badge flow-badge-maintenance">Under Maintenance</span>
-                      <span class="flow-badge" style="background: #635bff; color: white;">Stripe Radar</span>
                     </div>
                     <div class="flow-card-arrow">
                       <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
@@ -225,6 +233,12 @@
                 <summary class="flow-group-summary">
                   <span class="flow-group-title">Wallets</span>
                   <span class="flow-group-count"></span>
+                  <span class="flow-group-tags">
+                    <span class="flow-badge flow-badge-apple">Apple Pay <span class="flow-badge-soon-note">· Coming soon</span></span>
+                    <span class="flow-badge flow-badge-google">Google Pay</span>
+                    <span class="flow-badge flow-badge-paze">Paze</span>
+                    <span class="flow-badge flow-badge-mastercard">Mastercard Click to Pay</span>
+                  </span>
                   <svg class="flow-group-chevron" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg>
                 </summary>
                 <div class="flow-cards">
@@ -238,7 +252,7 @@
                     <div class="flow-card-content">
                       <h3>Apple Pay</h3>
                       <p>The SDK draws Apple's button, runs the Apple Pay sheet and creates the Spreedly payment method</p>
-                      <span class="flow-badge" style="background: #000000; color: white;">Apple Pay</span>
+                      <span class="flow-badge flow-badge-soon">Coming soon in the latest SDK version</span>
                     </div>
                     <div class="flow-card-arrow">
                       <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
@@ -257,7 +271,6 @@
                     <div class="flow-card-content">
                       <h3>Google Pay</h3>
                       <p>Google-rendered button, in-sheet tokenization, shipping callbacks and googlePayType</p>
-                      <span class="flow-badge" style="background: #1a73e8; color: white;">Google Pay</span>
                     </div>
                     <div class="flow-card-arrow">
                       <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
@@ -276,7 +289,7 @@
                     <div class="flow-card-content">
                       <h3>Paze Digital Wallet</h3>
                       <p>Checkout with Paze popup, dynamic eligibility, and securedPayload</p>
-                      <span class="flow-badge" style="background: #1a1a2e; color: white;">Paze</span>
+                      <span class="flow-badge flow-badge-maintenance">Under Maintenance</span>
                     </div>
                     <div class="flow-card-arrow">
                       <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
@@ -294,7 +307,6 @@
                     <div class="flow-card-content">
                       <h3>Click to Pay</h3>
                       <p>Mastercard SRC — new-card enrollment, returning-user lookup, and OTP (hosted fields)</p>
-                      <span class="flow-badge" style="background: #eb001b; color: white;">Mastercard</span>
                     </div>
                     <div class="flow-card-arrow">
                       <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
@@ -308,6 +320,12 @@
                 <summary class="flow-group-summary">
                   <span class="flow-group-title">PayPal</span>
                   <span class="flow-group-count"></span>
+                  <span class="flow-group-tags">
+                    <span class="flow-badge flow-badge-paypal">PayPal</span>
+                    <span class="flow-badge flow-badge-venmo">Venmo</span>
+                    <span class="flow-badge flow-badge-paylater">Pay Later</span>
+                    <span class="flow-badge">Vaulting</span>
+                  </span>
                   <svg class="flow-group-chevron" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg>
                 </summary>
                 <div class="flow-cards">
@@ -320,10 +338,6 @@
                       <h3>PayPal Complete Payments (PPCP)</h3>
                       <p>PayPal, Venmo, Pay Later &amp; PayPal Credit through Spreedly’s paypal_commerce_platform gateway</p>
                       <span class="flow-badge flow-badge-maintenance">Under Maintenance</span>
-                      <span class="flow-badge" style="background: #0070ba; color: white;">PayPal</span>
-                      <span class="flow-badge" style="background: #008cff; color: white;">Venmo</span>
-                      <span class="flow-badge" style="background: #003087; color: white;">Pay Later</span>
-                      <span class="flow-badge" style="background: #0a0a0a; color: white;">Vaulting</span>
                     </div>
                     <div class="flow-card-arrow">
                       <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" /></svg>
@@ -338,10 +352,7 @@
                     <div class="flow-card-content">
                       <h3>PPCP via PayPal Direct</h3>
                       <p>The same SpreedlyPPCP flow, but the backend calls PayPal Orders V2 directly</p>
-                      <span class="flow-badge" style="background: #0070ba; color: white;">PayPal</span>
-                      <span class="flow-badge" style="background: #008cff; color: white;">Venmo</span>
-                      <span class="flow-badge" style="background: #003087; color: white;">Pay Later</span>
-                      <span class="flow-badge" style="background: #92400e; color: white;">Spike</span>
+                      <span class="flow-badge flow-badge-spike">Spike</span>
                     </div>
                     <div class="flow-card-arrow">
                       <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" /></svg>
@@ -353,6 +364,10 @@
                 <summary class="flow-group-summary">
                   <span class="flow-group-title">Bank and offsite payments</span>
                   <span class="flow-group-count"></span>
+                  <span class="flow-group-tags">
+                    <span class="flow-badge">ACH</span>
+                    <span class="flow-badge">Offsite gateways</span>
+                  </span>
                   <svg class="flow-group-chevron" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg>
                 </summary>
                 <div class="flow-cards">
@@ -366,8 +381,6 @@
                     <div class="flow-card-content">
                       <h3>ACH Bank Payments</h3>
                       <p>Tokenize a US/Canadian bank account in Spreedly iframes with <code>SpreedlyACHFields</code> or <code>SpreedlyACHForm</code></p>
-                      <span class="flow-badge flow-badge-maintenance">Under Maintenance</span>
-                      <span class="flow-badge">ACH</span>
                     </div>
                     <div class="flow-card-arrow">
                       <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
@@ -387,8 +400,8 @@
                       <h3>Offsite Payment Gateways</h3>
                       <p>Transparent redirect form for PayPal, Stripe APM, and test offsite</p>
                       <span class="flow-badge flow-badge-maintenance">Under Maintenance</span>
-                      <span class="flow-badge" style="background: #0070ba; color: white;">PayPal</span>
-                      <span class="flow-badge" style="background: #635bff; color: white;">Stripe APM</span>
+                      <span class="flow-badge flow-badge-paypal">PayPal</span>
+                      <span class="flow-badge flow-badge-stripe">Stripe APM</span>
                     </div>
                     <div class="flow-card-arrow">
                       <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">

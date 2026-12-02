@@ -31,6 +31,25 @@ test.describe("Landing page flow groups", () => {
     }
   });
 
+  test("a closed group's heading lists what it holds", async ({ page }) => {
+    await page.goto(MONOREPO_URLS.BASE);
+
+    const tags = group(page, "Wallets").locator(".flow-group-tags .flow-badge");
+    await expect(tags).toHaveText([
+      "Apple Pay · Coming soon",
+      "Google Pay",
+      "Paze",
+      "Mastercard Click to Pay",
+    ]);
+    await expect(tags.first()).toBeVisible();
+    await expect(group(page, "PayPal").locator(".flow-group-tags .flow-badge")).toHaveText([
+      "PayPal",
+      "Venmo",
+      "Pay Later",
+      "Vaulting",
+    ]);
+  });
+
   test("opening a group shows its flows, and the page remembers it after a reload", async ({ page }) => {
     await page.goto(MONOREPO_URLS.BASE);
 

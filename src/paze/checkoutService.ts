@@ -316,8 +316,9 @@ export class PazeCheckoutService {
     return this.now() + this.deps.requestBudgetMs;
   }
 
-  // Paze's session API names the field transactionCurrency. The web SDK's checkout() calls it
-  // transactionCurrencyCode; that name isn't used here.
+  // Paze's session API names the field transactionCurrency
+  // (https://developer.paze.com/public/reference/post_v1-checkout-sessions-create). The web SDK's
+  // checkout() calls it transactionCurrencyCode; that name isn't used here.
   private readTransactionValue(value: unknown): TransactionValue {
     if (!isObject(value)) {
       throw new BackendError(400, 'transactionValue is required');
