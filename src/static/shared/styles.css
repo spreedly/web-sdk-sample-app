@@ -554,7 +554,7 @@ p {
 
 /* Landing Page - SDK Selector */
 .landing-content {
-  max-width: 700px;
+  max-width: 800px;
   margin: 0 auto;
 }
 
@@ -583,10 +583,23 @@ p {
 
 .sdk-option {
   cursor: pointer;
+  position: relative;
 }
 
+/* Visually hidden but still focusable and announced: the card is the visible control, and the radio
+   keeps keyboard and screen-reader access. */
 .sdk-option input[type="radio"] {
-  display: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sdk-option input[type="radio"]:focus-visible + .sdk-option-content {
+  outline: 2px solid var(--color-info);
+  outline-offset: 2px;
 }
 
 .sdk-option-content {
@@ -651,6 +664,100 @@ p {
   gap: 0.75rem;
 }
 
+/* Landing page: flows grouped into collapsible sections */
+.flow-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.flow-group {
+  background: var(--color-white);
+  border: 1px solid var(--color-gray-200);
+  border-radius: var(--radius-lg);
+}
+
+.flow-group-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 1rem 1.25rem;
+  cursor: pointer;
+  list-style: none;
+  border-radius: var(--radius-lg);
+}
+
+.flow-group-summary::-webkit-details-marker {
+  display: none;
+}
+
+.flow-group-summary:hover {
+  background: var(--color-gray-50);
+}
+
+.flow-group-summary:focus-visible {
+  outline: 2px solid var(--color-info);
+  outline-offset: 2px;
+}
+
+.flow-group-title {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.flow-group-count {
+  font-size: 0.875rem;
+  color: var(--color-gray-500);
+}
+
+/* What the group holds, shown on the heading so it reads while the group is closed. */
+.flow-group-tags {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  min-width: 0;
+  margin-left: 0.5rem;
+}
+
+.flow-group-tags .flow-badge {
+  margin: 0;
+}
+
+.flow-group-title,
+.flow-group-count {
+  white-space: nowrap;
+}
+
+/* On narrow screens the labels get their own row under the title. */
+@media (max-width: 600px) {
+  .flow-group-summary {
+    flex-wrap: wrap;
+  }
+
+  .flow-group-tags {
+    flex-basis: 100%;
+    margin-left: 0;
+    order: 1;
+  }
+}
+
+.flow-group-chevron {
+  width: 18px;
+  height: 18px;
+  margin-left: auto;
+  color: var(--color-gray-500);
+  transition: transform var(--transition);
+}
+
+.flow-group[open] .flow-group-chevron {
+  transform: rotate(180deg);
+}
+
+.flow-group > .flow-cards {
+  padding: 0 1rem 1rem;
+}
+
 .flow-card {
   display: flex;
   align-items: center;
@@ -702,23 +809,38 @@ p {
   margin: 0;
 }
 
+/* Soft tints: a pale background with darker text in the same hue. */
 .flow-badge {
   display: inline-block;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  padding: 0.25rem 0.5rem;
-  background: var(--color-black);
-  color: var(--color-white);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.4;
+  padding: 0.125rem 0.5rem;
+  background: #f4f4f5;
+  color: #3f3f46;
+  border: 1px solid #e4e4e7;
   border-radius: 100px;
+  white-space: nowrap;
   margin-top: 0.375rem;
   margin-right: 0.375rem;
 }
 
-.flow-badge-maintenance {
-  background: #b45309;
-}
+.flow-badge-maintenance { background: #fff7ed; color: #9a3412; border-color: #fed7aa; }
+.flow-badge-apple { background: #f4f4f5; color: #18181b; border-color: #d4d4d8; }
+.flow-badge-google { background: #eef4ff; color: #1e4fb8; border-color: #d6e4ff; }
+.flow-badge-paze { background: #f3f2fb; color: #3b3a7a; border-color: #e0defa; }
+.flow-badge-mastercard { background: #fff4ed; color: #b4400f; border-color: #fde0cf; }
+.flow-badge-paypal { background: #eef5fb; color: #00598f; border-color: #d3e6f5; }
+.flow-badge-venmo { background: #ecf7ff; color: #0369a1; border-color: #cbe8fb; }
+.flow-badge-paylater { background: #eef1f8; color: #1e3a7a; border-color: #d6ddef; }
+.flow-badge-stripe { background: #f1f0ff; color: #4b44c9; border-color: #e0ddff; }
+.flow-badge-spike { background: #fdf6e7; color: #854d0e; border-color: #f3e1b5; }
+.flow-badge-soon { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+.flow-badge-soon-note { color: #047857; }
+
+/* A long label on a card wraps on narrow screens instead of widening the card. */
+.flow-card-content { min-width: 0; }
+.flow-card-content .flow-badge { white-space: normal; }
 
 .flow-card-arrow {
   color: var(--color-gray-400);
