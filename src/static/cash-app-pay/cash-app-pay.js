@@ -4,21 +4,25 @@
  * Hosted Fields bundle, load() downloads the SDK's cashAppPay.js chunk on first use.
  *
  * The page loads Pay Kit and supplies an empty #cash-app-pay-container; the SDK initializes Pay
- * Kit, renders the button and turns the shopper's approval into a payment method token.
- *
- * Mock: Spreedly Core's Cash App API isn't available yet, so the token and the purchase are
- * synthetic.
+ * Kit, renders the button and emits cashAppApproved with Pay Kit's approval. The Tokenize button
+ * calls tokenize(approval, fields) with the shopper fields on the page, and the SDK creates a
+ * Spreedly payment method. The page sends the token and the Cash App grant ID to this app's
+ * server, which purchases on its Afterpay gateway.
  */
 
 const CONTAINER_ID = 'cash-app-pay-container';
 
-// Sandbox Cash App Pay identifiers. Pay Kit accepts a merchantId or a brandId as the payment scope.
+// Sandbox Cash App Pay identifiers. The payment scope must contain the Cash App merchant that the
+// Afterpay gateway's account maps to, or the purchase fails with PAYMENT_INVALID_SCOPE_MISMATCH.
+// This is the merchant Afterpay's own Cash App request uses for AFTERPAY_GATEWAY_TOKEN_NEW's account.
 const CASH_APP_CLIENT_ID = 'CAS-CI_AFTERPAY';
-const CASH_APP_BRAND_ID = 'BRAND_e44pamx63nr4b7ch15v1io5b5';
+const CASH_APP_MERCHANT_ID = 'MMI_9n4inqf7blklgqhktm6oqvuw8';
 
 let cashAppInstance = null;
 let latestMountId = 0;
+let lastApproval = null;
 let lastToken = null;
+let lastGrantId = null;
 
 const elements = {};
 
@@ -30,6 +34,10 @@ function initElements() {
   elements.errorMessage = document.getElementById('error-message');
   elements.amount = document.getElementById('cap-amount');
   elements.reference = document.getElementById('cap-reference');
+  elements.paymentMethodFields = document.getElementById('cap-payment-method-fields');
+  elements.metadataRows = document.getElementById('cap-metadata-rows');
+  elements.addMetadataBtn = document.getElementById('cap-add-metadata-btn');
+  elements.paymentMethodPreview = document.getElementById('cap-payment-method-preview');
   elements.btnTheme = document.getElementById('cap-btn-theme');
   elements.btnShape = document.getElementById('cap-btn-shape');
   elements.btnSize = document.getElementById('cap-btn-size');
@@ -40,7 +48,9 @@ function initElements() {
   elements.resultCashtag = document.getElementById('result-cashtag');
   elements.resultExpires = document.getElementById('result-expires');
   elements.resultToken = document.getElementById('result-token');
+  elements.resultGrant = document.getElementById('result-grant');
   elements.resultTransaction = document.getElementById('result-transaction');
+  elements.tokenizeBtn = document.getElementById('cap-tokenize-btn');
   elements.purchaseBtn = document.getElementById('cap-purchase-btn');
   elements.newCheckoutBtn = document.getElementById('cap-new-checkout-btn');
   elements.eventLog = document.getElementById('event-log');
@@ -77,6 +87,66 @@ function getReferenceId() {
   return value || undefined;
 }
 
+/**
+ * The Spreedly payment_method fields for tokenize(), built from the inputs: each non-empty
+ * [data-pm-field] input under its field name, and the metadata rows with a key as `metadata`.
+ */
+function getPaymentMethodFields() {
+  const fields = {};
+  elements.paymentMethodFields.querySelectorAll('[data-pm-field]').forEach(input => {
+    const value = input.value.trim();
+    if (value) fields[input.dataset.pmField] = value;
+  });
+
+  const metadata = {};
+  elements.metadataRows.querySelectorAll('.cap-metadata-row').forEach(row => {
+    const key = row.querySelector('.cap-metadata-key').value.trim();
+    if (key) metadata[key] = row.querySelector('.cap-metadata-value').value.trim();
+  });
+  if (Object.keys(metadata).length) fields.metadata = metadata;
+  return fields;
+}
+
+function renderPaymentMethodPreview() {
+  elements.paymentMethodPreview.textContent = JSON.stringify(getPaymentMethodFields(), null, 2);
+}
+
+function addMetadataRow() {
+  const row = document.createElement('div');
+  row.className = 'cap-metadata-row';
+
+  const key = document.createElement('input');
+  key.type = 'text';
+  key.className = 'form-input cap-metadata-key';
+  key.placeholder = 'key';
+  key.setAttribute('aria-label', 'metadata key');
+
+  const value = document.createElement('input');
+  value.type = 'text';
+  value.className = 'form-input cap-metadata-value';
+  value.placeholder = 'value';
+  value.setAttribute('aria-label', 'metadata value');
+
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'cap-link-btn';
+  remove.textContent = 'Remove';
+  remove.setAttribute('aria-label', 'Remove metadata key');
+  remove.addEventListener('click', () => {
+    row.remove();
+    renderPaymentMethodPreview();
+  });
+
+  row.append(key, value, remove);
+  elements.metadataRows.appendChild(row);
+  return row;
+}
+
+function formatExpiry(expiresAt) {
+  if (!expiresAt) return '—';
+  return expiresAt instanceof Date ? expiresAt.toISOString() : String(expiresAt);
+}
+
 function getButtonOptions() {
   return {
     shape: elements.btnShape.value,
@@ -104,36 +174,51 @@ async function fetchAuthDetails() {
 }
 
 function resetResult() {
+  lastApproval = null;
   lastToken = null;
+  lastGrantId = null;
   elements.resultCard.classList.add('hidden');
   elements.resultCard.classList.remove('success', 'error');
   elements.resultTitle.textContent = 'Payment method created';
   elements.resultCashtag.textContent = '—';
   elements.resultExpires.textContent = '—';
   elements.resultToken.textContent = '—';
+  elements.resultGrant.textContent = '—';
   elements.resultTransaction.textContent = '—';
+  elements.tokenizeBtn.disabled = true;
   elements.purchaseBtn.disabled = true;
 }
 
 function registerEvents(instance) {
   instance.on('cashAppReady', () => logEvent('cashAppReady', 'success'));
 
-  instance.on('cashAppApproved', ({ cashtag, expiresAt }) => {
+  // Pay Kit's approval, unmodified: the grant is at grants.payment.grantId.
+  instance.on('cashAppApproved', approved => {
+    lastApproval = approved;
+    const cashtag = approved?.customerProfile?.cashtag;
+    const grant = approved?.grants?.payment;
     logEvent(`cashAppApproved: ${cashtag || 'no cashtag'}`, 'success');
     elements.resultCard.classList.remove('hidden', 'error');
-    elements.resultTitle.textContent = 'Approved — creating payment method…';
+    elements.resultTitle.textContent = 'Approved — press Tokenize to create the payment method';
     elements.resultCashtag.textContent = cashtag || '—';
-    elements.resultExpires.textContent = expiresAt || '—';
+    elements.resultExpires.textContent = formatExpiry(grant?.expiresAt);
+    elements.resultGrant.textContent = grant?.grantId || '—';
+    elements.tokenizeBtn.disabled = false;
+    SpreedlyUtils.showStatus('status-message', 'Approved in Cash App. Press Tokenize.', 'success');
   });
 
-  instance.on('cashAppTokenGenerated', ({ token, paymentMethod }) => {
+  instance.on('cashAppTokenGenerated', ({ token, grantId }) => {
     lastToken = token;
-    logEvent(`cashAppTokenGenerated: ${token}${paymentMethod?.mock ? ' (mock)' : ''}`, 'success');
+    lastGrantId = grantId;
+    logEvent(`cashAppTokenGenerated: ${token}`, 'success');
+    elements.resultCard.classList.remove('error');
     elements.resultCard.classList.add('success');
     elements.resultTitle.textContent = 'Payment method created';
     elements.resultToken.textContent = token;
+    elements.resultGrant.textContent = grantId;
+    elements.tokenizeBtn.disabled = true;
     elements.purchaseBtn.disabled = false;
-    SpreedlyUtils.showStatus('status-message', 'Approved. Complete the purchase below.', 'success');
+    SpreedlyUtils.showStatus('status-message', 'Tokenized. Complete the purchase below.', 'success');
   });
 
   instance.on('cashAppDeclined', () => {
@@ -146,9 +231,11 @@ function registerEvents(instance) {
     SpreedlyUtils.showStatus('status-message', 'Cash App Pay was closed.', 'info');
   });
 
-  instance.on('cashAppError', ({ code, message }) => {
-    logEvent(`cashAppError ${code}: ${message}`, 'error');
-    SpreedlyUtils.showStatus('status-message', `${code}: ${message}`, 'error');
+  instance.on('cashAppError', ({ code, message, details }) => {
+    const reason = details?.errors?.[0]?.message;
+    const text = reason ? `${code}: ${message} (${reason})` : `${code}: ${message}`;
+    logEvent(`cashAppError ${text}`, 'error');
+    SpreedlyUtils.showStatus('status-message', text, 'error');
   });
 }
 
@@ -174,11 +261,15 @@ async function mountCashAppPay() {
     return;
   }
 
+  // ?cashAppScope=MMI_…|BRAND_… replaces the scope, for a gateway on another Afterpay account.
+  const scopeId =
+    new URLSearchParams(window.location.search).get('cashAppScope') || CASH_APP_MERCHANT_ID;
+
   let instance;
   try {
     instance = await window.SpreedlyCashAppPay.load({
       authDetails,
-      brandId: CASH_APP_BRAND_ID,
+      merchantId: scopeId,
       button: getButtonOptions(),
       clientId: CASH_APP_CLIENT_ID,
       environment: 'sandbox',
@@ -224,21 +315,63 @@ async function beginCheckout() {
   }
 }
 
+/**
+ * Creates the Spreedly payment method for the last approval with the fields on the page. On
+ * failure the approval stays usable: the page swaps in fresh auth details (each set works for one
+ * request) so pressing Tokenize again retries without a new approval.
+ */
+async function tokenize() {
+  if (!cashAppInstance || !lastApproval) return;
+
+  const paymentMethod = getPaymentMethodFields();
+  const instance = cashAppInstance;
+  SpreedlyUtils.setButtonLoading('cap-tokenize-btn', true, 'Tokenizing...');
+  logEvent(`tokenize() with ${Object.keys(paymentMethod).join(', ') || 'no fields'}`, 'info');
+  const { error } = await instance.tokenize(lastApproval, paymentMethod);
+  if (error && instance === cashAppInstance) {
+    elements.resultCard.classList.add('error');
+    // Before re-enabling the button, so a retry never reuses the spent nonce.
+    try {
+      instance.updateAuthDetails(await fetchAuthDetails());
+      logEvent('updateAuthDetails() — press Tokenize to retry', 'info');
+    } catch (authError) {
+      logEvent(`Could not refresh auth details: ${authError.message}`, 'error');
+    }
+  }
+  SpreedlyUtils.setButtonLoading('cap-tokenize-btn', false);
+  elements.tokenizeBtn.disabled = !lastApproval || Boolean(lastToken);
+}
+
+function purchaseErrorMessage(error) {
+  return (
+    error?.error ||
+    error?.transaction?.message ||
+    error?.errors?.[0]?.message ||
+    error?.message ||
+    'Purchase failed'
+  );
+}
+
 async function purchase() {
-  if (!lastToken) return;
+  if (!lastToken || !lastGrantId) return;
   const amount = getAmountCents();
   SpreedlyUtils.setButtonLoading('cap-purchase-btn', true);
   try {
-    const { transaction } = await SpreedlyUtils.createCashAppPayPurchase({
+    const { success, transaction } = await SpreedlyUtils.createCashAppPayPurchase({
       amount,
+      grantId: lastGrantId,
+      orderId: getReferenceId(),
       paymentMethodToken: lastToken,
     });
-    logEvent(`Purchase ${transaction.state}: ${transaction.token} (mock)`, 'success');
+    if (!success) {
+      throw { error: transaction?.message || `Purchase ${transaction?.state || 'failed'}` };
+    }
+    logEvent(`Purchase ${transaction.state}: ${transaction.token}`, 'success');
     elements.resultTransaction.textContent = `${transaction.token} · ${transaction.state}`;
-    elements.resultTitle.textContent = `Paid ${SpreedlyUtils.formatCurrency(transaction.amount / 100)} (mock)`;
-    SpreedlyUtils.showStatus('status-message', 'Mock purchase succeeded.', 'success');
+    elements.resultTitle.textContent = `Paid ${SpreedlyUtils.formatCurrency(transaction.amount / 100)}`;
+    SpreedlyUtils.showStatus('status-message', 'Purchase succeeded.', 'success');
   } catch (error) {
-    const message = error?.error || error?.message || 'Purchase failed';
+    const message = purchaseErrorMessage(error);
     logEvent(`Purchase failed: ${message}`, 'error');
     elements.resultCard.classList.add('error');
     SpreedlyUtils.showStatus('status-message', message, 'error');
@@ -250,7 +383,6 @@ async function purchase() {
 }
 
 function wireControls() {
-  // Amount and reference update the open request in place.
   elements.amount.addEventListener('change', () => {
     if (cashAppInstance?.isInitialized()) beginCheckout();
   });
@@ -263,10 +395,18 @@ function wireControls() {
       mountCashAppPay();
     });
   });
+  // Metadata rows are added later, so listen on the container rather than on each input.
+  elements.paymentMethodFields.addEventListener('input', renderPaymentMethodPreview);
+  elements.addMetadataBtn.addEventListener('click', () => {
+    addMetadataRow().querySelector('.cap-metadata-key').focus();
+  });
+  addMetadataRow();
+  renderPaymentMethodPreview();
+  elements.tokenizeBtn.addEventListener('click', tokenize);
   elements.purchaseBtn.addEventListener('click', purchase);
   elements.newCheckoutBtn.addEventListener('click', () => {
-    logEvent('New checkout', 'info');
-    mountCashAppPay();
+    const sdkType = encodeURIComponent(SpreedlyUtils.getSDKType());
+    window.location.href = `${window.location.origin}/cash-app-pay/index.html?sdk=${sdkType}`;
   });
   window.addEventListener('beforeunload', () => cashAppInstance?.destroy());
 }

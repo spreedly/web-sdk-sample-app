@@ -42,16 +42,6 @@
       margin-top: 0.5rem;
     }
 
-    .mock-banner {
-      background: #fffbeb;
-      border: 1px solid #f59e0b;
-      border-radius: 8px;
-      color: #92400e;
-      font-size: 0.875rem;
-      margin-bottom: 1.5rem;
-      padding: 0.75rem 1rem;
-    }
-
     .cap-columns {
       align-items: start;
       display: grid;
@@ -146,6 +136,59 @@
     .event-log-entry.info { color: #60a5fa; }
     .event-log-entry .time { color: var(--color-gray-500); }
 
+    .cap-field-group {
+      border: 1px solid var(--color-gray-200);
+      border-radius: 8px;
+      margin-top: 0.75rem;
+      padding: 0.5rem 0.75rem;
+    }
+
+    .cap-field-group summary {
+      color: var(--color-gray-700);
+      cursor: pointer;
+      font-size: 0.875rem;
+      font-weight: 600;
+    }
+
+    .cap-field-group[open] summary {
+      margin-bottom: 0.75rem;
+    }
+
+    .cap-metadata-row {
+      align-items: center;
+      display: grid;
+      gap: 0.5rem;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+      margin-bottom: 0.5rem;
+    }
+
+    .cap-link-btn {
+      background: none;
+      border: none;
+      color: var(--color-gray-600);
+      cursor: pointer;
+      font-size: 0.8125rem;
+      padding: 0.25rem;
+    }
+
+    .cap-link-btn:hover {
+      color: var(--color-gray-900);
+    }
+
+    .cap-preview {
+      background: var(--color-gray-900);
+      border-radius: 8px;
+      color: var(--color-gray-100);
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      margin: 0.5rem 0 0;
+      max-height: 220px;
+      overflow: auto;
+      padding: 0.75rem;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
     .cap-notes {
       display: grid;
       gap: 1rem;
@@ -196,15 +239,11 @@
 
         <h1 class="mb-2">Cash App Pay</h1>
         <p class="mb-6" style="color: var(--color-gray-500);">
-          The shopper approves in Cash App (QR code on desktop, the Cash App app on mobile) and the
-          standalone <code>SpreedlyCashAppPay</code> class turns the approval into a Spreedly payment
-          method token.
+          The shopper approves in Cash App (QR code on desktop, the Cash App app on mobile), and
+          <code>cashAppApproved</code> hands the page the approval with the Cash App grant ID.
+          <strong>Tokenize</strong> calls <code>tokenize()</code> to create a Spreedly payment method, and
+          this app's server purchases with the token and grant ID on its Afterpay gateway.
         </p>
-
-        <div class="mock-banner" role="note">
-          <strong>Mock:</strong> Spreedly Core's Cash App API isn't available yet. The payment method
-          token (<code>mock_…</code>) and the purchase on this page are synthetic; nothing is charged.
-        </div>
 
         <div id="loading-state" class="card" style="text-align: center; padding: 3rem;">
           <div class="loading">
@@ -239,6 +278,141 @@
                 <input type="text" id="cap-reference" class="form-input" placeholder="order-1001"
                   maxlength="1024">
               </div>
+
+              <h3 class="section-title">Shopper (payment method fields)</h3>
+              <div id="cap-payment-method-fields">
+                <div class="settings-grid">
+                  <div class="form-group">
+                    <label class="form-label" for="cap-email">email</label>
+                    <input type="email" id="cap-email" class="form-input" data-pm-field="email"
+                      value="shopper@example.com" autocomplete="email">
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="cap-full-name">full_name</label>
+                    <input type="text" id="cap-full-name" class="form-input" data-pm-field="full_name"
+                      placeholder="Jane Shopper" autocomplete="name">
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="cap-first-name">first_name</label>
+                    <input type="text" id="cap-first-name" class="form-input" data-pm-field="first_name"
+                      placeholder="Jane" autocomplete="given-name">
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="cap-last-name">last_name</label>
+                    <input type="text" id="cap-last-name" class="form-input" data-pm-field="last_name"
+                      placeholder="Shopper" autocomplete="family-name">
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="cap-company">company</label>
+                    <input type="text" id="cap-company" class="form-input" data-pm-field="company"
+                      placeholder="Acme Inc." autocomplete="organization">
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="cap-phone-number">phone_number</label>
+                    <input type="tel" id="cap-phone-number" class="form-input" data-pm-field="phone_number"
+                      placeholder="415-555-0100" autocomplete="tel">
+                  </div>
+                </div>
+
+                <details id="cap-billing-group" class="cap-field-group">
+                  <summary>Billing address</summary>
+                  <div class="settings-grid">
+                    <div class="form-group">
+                      <label class="form-label" for="cap-address1">address1</label>
+                      <input type="text" id="cap-address1" class="form-input" data-pm-field="address1"
+                        placeholder="33 Lane Road" autocomplete="billing address-line1">
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label" for="cap-address2">address2</label>
+                      <input type="text" id="cap-address2" class="form-input" data-pm-field="address2"
+                        placeholder="Apartment 4" autocomplete="billing address-line2">
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label" for="cap-city">city</label>
+                      <input type="text" id="cap-city" class="form-input" data-pm-field="city"
+                        placeholder="Wanaque" autocomplete="billing address-level2">
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label" for="cap-state">state</label>
+                      <input type="text" id="cap-state" class="form-input" data-pm-field="state"
+                        placeholder="NJ" autocomplete="billing address-level1">
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label" for="cap-zip">zip</label>
+                      <input type="text" id="cap-zip" class="form-input" data-pm-field="zip"
+                        placeholder="31331" autocomplete="billing postal-code">
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label" for="cap-country">country</label>
+                      <input type="text" id="cap-country" class="form-input" data-pm-field="country"
+                        placeholder="US (SDK default)" autocomplete="billing country">
+                    </div>
+                  </div>
+                </details>
+
+                <details id="cap-shipping-group" class="cap-field-group">
+                  <summary>Shipping address</summary>
+                  <div class="settings-grid">
+                    <div class="form-group">
+                      <label class="form-label" for="cap-shipping-address1">shipping_address1</label>
+                      <input type="text" id="cap-shipping-address1" class="form-input"
+                        data-pm-field="shipping_address1" placeholder="33 Lane Road"
+                        autocomplete="shipping address-line1">
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label" for="cap-shipping-address2">shipping_address2</label>
+                      <input type="text" id="cap-shipping-address2" class="form-input"
+                        data-pm-field="shipping_address2" placeholder="Apartment 4"
+                        autocomplete="shipping address-line2">
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label" for="cap-shipping-city">shipping_city</label>
+                      <input type="text" id="cap-shipping-city" class="form-input" data-pm-field="shipping_city"
+                        placeholder="Wanaque" autocomplete="shipping address-level2">
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label" for="cap-shipping-state">shipping_state</label>
+                      <input type="text" id="cap-shipping-state" class="form-input"
+                        data-pm-field="shipping_state" placeholder="NJ" autocomplete="shipping address-level1">
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label" for="cap-shipping-zip">shipping_zip</label>
+                      <input type="text" id="cap-shipping-zip" class="form-input" data-pm-field="shipping_zip"
+                        placeholder="31331" autocomplete="shipping postal-code">
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label" for="cap-shipping-country">shipping_country</label>
+                      <input type="text" id="cap-shipping-country" class="form-input"
+                        data-pm-field="shipping_country" placeholder="US" autocomplete="shipping country">
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label" for="cap-shipping-phone-number">shipping_phone_number</label>
+                      <input type="tel" id="cap-shipping-phone-number" class="form-input"
+                        data-pm-field="shipping_phone_number" placeholder="415-555-0100"
+                        autocomplete="shipping tel">
+                    </div>
+                  </div>
+                </details>
+
+                <details id="cap-metadata-group" class="cap-field-group">
+                  <summary>metadata</summary>
+                  <div id="cap-metadata-rows"></div>
+                  <button type="button" id="cap-add-metadata-btn" class="cap-link-btn">+ Add key</button>
+                </details>
+              </div>
+
+              <div class="form-group" style="margin-top: 0.75rem;">
+                <span class="form-label">paymentMethod passed to <code>tokenize()</code></span>
+                <pre id="cap-payment-method-preview" class="cap-preview" aria-live="polite">{}</pre>
+              </div>
+              <p class="hint">
+                Pressing <strong>Tokenize</strong> sends the non-empty fields above, exactly as previewed,
+                to <code>tokenize(approved, paymentMethod)</code>. The SDK passes them to Spreedly as given
+                (only <code>payment_method_type</code> is fixed and <code>country</code> defaults to
+                <code>US</code>), and Spreedly validates them. See
+                <a href="https://developer.spreedly.com/reference/create-payment-method" target="_blank"
+                  rel="noopener noreferrer">Create payment method</a> for every field.
+              </p>
 
               <h3 class="section-title">Button</h3>
               <div class="settings-grid">
@@ -298,11 +472,18 @@
                   <dd id="result-expires">—</dd>
                   <dt>Token</dt>
                   <dd id="result-token">—</dd>
+                  <dt>Grant ID</dt>
+                  <dd id="result-grant">—</dd>
                   <dt>Transaction</dt>
                   <dd id="result-transaction">—</dd>
                 </dl>
+                <button type="button" id="cap-tokenize-btn" class="submit-btn" disabled>
+                  <span class="btn-text">Tokenize</span>
+                  <span class="btn-loading" style="display: none;"><span class="spinner"></span>
+                    <span class="loading-text">Tokenizing...</span></span>
+                </button>
                 <button type="button" id="cap-purchase-btn" class="submit-btn" disabled>
-                  <span class="btn-text">Complete purchase (mock)</span>
+                  <span class="btn-text">Complete purchase</span>
                   <span class="btn-loading" style="display: none;"><span class="spinner"></span>
                     <span class="loading-text">Processing...</span></span>
                 </button>
@@ -327,15 +508,19 @@
             <div class="config-section-title">Flow steps</div>
             <p class="hint">
               <code>setup()</code> → <code>beginCheckout({ amount })</code> → shopper approves →
-              <code>cashAppApproved</code> → <code>cashAppTokenGenerated</code> → purchase on your server.
+              <code>cashAppApproved</code> (Pay Kit's approval) → <strong>Tokenize</strong>:
+              <code>tokenize(approved, fields)</code> posts <code>payment_methods.json</code> →
+              <code>cashAppTokenGenerated</code> (<code>token</code>, <code>grantId</code>) → purchase on
+              your server.
             </p>
           </div>
           <div class="config-section">
             <div class="config-section-title">Testing notes</div>
             <p class="hint">
               On mobile the shopper returns to this page (the <code>redirectURL</code>), and the approval
-              arrives right after <code>setup()</code>. Pay Kit needs an https <code>redirectURL</code> for
-              that, so test the redirect on Heroku or through a tunnel.
+              arrives right after <code>setup()</code>; press <strong>Tokenize</strong> then. Pay Kit needs
+              an https <code>redirectURL</code> for that, so test the redirect on Heroku or through a
+              tunnel.
             </p>
           </div>
         </div>
