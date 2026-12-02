@@ -3,7 +3,7 @@ import { SELECTORS } from '../util/test-constants';
 
 // Sandbox identifiers inlined in src/static/cash-app-pay/cash-app-pay.js.
 export const CASH_APP_SANDBOX = {
-  brandId: 'BRAND_e44pamx63nr4b7ch15v1io5b5',
+  merchantId: 'MMI_9n4inqf7blklgqhktm6oqvuw8',
   clientId: 'CAS-CI_AFTERPAY',
 };
 
@@ -12,6 +12,9 @@ export const CASH_APP_SYNTHETIC_APPROVAL = {
   grants: { payment: { expiresAt: '2030-01-01T00:00:00.000Z', grantId: 'GRG_SYNTHETIC' } },
   referenceId: 'order-synthetic',
 };
+
+// SYNTHETIC token the stubbed payment_methods.json returns.
+export const CASH_APP_SYNTHETIC_TOKEN = 'SyntheticCashAppToken';
 
 type StubState = {
   calls: {
@@ -89,31 +92,68 @@ export const cashAppPayPage = {
     });
   },
 
-  /** Serves the mock purchase route without the sample-app server */
-  mockServerRoutes: async (page: Page) => {
-    await page.route('**/api/v1/cash-app-pay-purchase', route => {
-      if (route.request().method() === 'OPTIONS') {
-        return route.fulfill({
-          headers: {
-            'Access-Control-Allow-Headers': '*',
-            'Access-Control-Allow-Methods': 'POST',
-            'Access-Control-Allow-Origin': '*',
-          },
-          status: 204,
+  /**
+   * Stubs Spreedly Core's payment_methods.json (the SDK's call from tokenize()) and this app's
+   * purchase route, so the spec charges nothing. Pass `paymentMethodStatus: 422` to make Core
+   * reject the payment method.
+   */
+  mockServerRoutes: async (page: Page, { paymentMethodStatus = 200 } = {}) => {
+    const preflight = (route: Route) =>
+      route.fulfill({
+        headers: {
+          'Access-Control-Allow-Headers': '*',
+          'Access-Control-Allow-Methods': 'POST',
+          'Access-Control-Allow-Origin': '*',
+        },
+        status: 204,
+      });
+
+    await page.route('**/v1/payment_methods.json', route => {
+      if (route.request().method() === 'OPTIONS') return preflight(route);
+      if (paymentMethodStatus !== 200) {
+        return json(route, paymentMethodStatus, {
+          errors: [{ attribute: 'email', key: 'errors.invalid', message: 'Email is invalid' }],
         });
       }
-      const body = route.request().postDataJSON();
       return json(route, 200, {
         transaction: {
-          amount: body.amount,
-          currency_code: body.currency_code,
-          mock: true,
-          state: 'succeeded',
           succeeded: true,
-          token: 'mock_txn_synthetic',
+          token: 'SyntheticAddPaymentMethod',
+          transaction_type: 'AddPaymentMethod',
+          payment_method: {
+            payment_method_type: 'cash_app_pay',
+            storage_state: 'cached',
+            token: CASH_APP_SYNTHETIC_TOKEN,
+          },
         },
       });
     });
+
+    await page.route('**/api/v1/cash-app-pay-purchase', route => {
+      if (route.request().method() === 'OPTIONS') return preflight(route);
+      const body = route.request().postDataJSON();
+      return json(route, 200, {
+        success: true,
+        transaction: {
+          amount: body.amount,
+          currency_code: body.currency_code,
+          state: 'succeeded',
+          succeeded: true,
+          token: 'SyntheticPurchase',
+        },
+      });
+    });
+  },
+
+  /** The JSON bodies the SDK posted to payment_methods.json */
+  capturePaymentMethodRequests: (page: Page) => {
+    const bodies: Record<string, any>[] = [];
+    page.on('request', request => {
+      if (request.url().includes('/v1/payment_methods.json') && request.method() === 'POST') {
+        bodies.push(request.postDataJSON());
+      }
+    });
+    return bodies;
   },
 
   /** Resolves true once the demo is ready, false when this SDK build has no SpreedlyCashAppPay */
