@@ -698,7 +698,25 @@ function onConfigChange(event) {
   if (name === 'currency-code') {
     elements['currency-label'].textContent = currency();
   }
+  if (name === 'card-source') {
+    syncCardSource();
+  }
   remount();
+}
+
+// The Spreedly test card number to put back when the shopper switches from Apple's sandbox cards.
+const DEFAULT_TEST_CARD = '4111111111111111';
+let savedTestCard = DEFAULT_TEST_CARD;
+
+/** Apple's sandbox cards send no test card number, so that choice empties the field. */
+function syncCardSource() {
+  const testCard = field('test-card');
+  if (choice('card-source') === 'apple-sandbox') {
+    if (testCard.value.trim()) savedTestCard = testCard.value.trim();
+    testCard.value = '';
+  } else if (!testCard.value.trim()) {
+    testCard.value = savedTestCard;
+  }
 }
 
 /** Update total's own message, beside the button, so the page status isn't replaced. */
@@ -774,6 +792,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   elements.amount.addEventListener('input', () => setTotalMessage('', 'info'));
   elements['open-checkout'].addEventListener('click', openCheckoutDialog);
   elements['sdk-config'].addEventListener('change', onConfigChange);
+  // Typing a test card number selects the Spreedly test card. The box's change event then redraws.
+  field('test-card').addEventListener('input', () => {
+    elements['sdk-config'].querySelector('[name="card-source"][value="spreedly"]').checked = true;
+  });
   // Typing a country list selects 'List', so the list is sent. The box's change event then redraws.
   field('card-countries-custom').addEventListener('input', () => {
     elements['sdk-config'].querySelector('[name="card-countries"][value="custom"]').checked = true;
