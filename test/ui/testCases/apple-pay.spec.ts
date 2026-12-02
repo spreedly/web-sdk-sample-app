@@ -65,7 +65,7 @@ test.describe("Apple Pay demo", () => {
     await page.goto(MONOREPO_URLS.APPLE_PAY_CHECKOUT);
 
     await expect(page.getByRole("heading", { name: "Apple Pay checkout" })).toBeVisible();
-    await expect(page.locator(".test-cards-banner")).toContainText("Demo. Payments here go to Spreedly's Test gateway");
+    await expect(page.locator(".test-cards-banner")).toContainText("Demo. Apple Pay runs in Apple's sandbox");
     await expect(page.locator("#event-log")).toContainText("server Apple Pay config");
     expect(errors).toEqual([]);
   });
