@@ -192,7 +192,7 @@
   </style>
 </head>
 
-<body data-banner-label="Demo." data-banner-text="Payments here go to Spreedly's Test gateway, so no real money moves, even with a real card in Apple Pay. Don't type a real card number on this page.">
+<body data-banner-label="Demo." data-banner-text="Only test cards work here: a Spreedly test card or one of Apple's test cards, from a sandbox tester account. Don't type a real card number on this page.">
   <div class="page-wrapper">
     <header class="header">
       <div class="container header-inner">
@@ -265,6 +265,42 @@
               <p class="cfg-hint" style="margin-top:0;">Apple Pay config options. Changing one redraws the button.
                 The page always sets <code>merchantIdentifier</code>, <code>onValidateMerchant</code> and
                 <code>getAuthDetails</code>.</p>
+
+              <!-- Card to use: always shown, it decides which card Spreedly stores -->
+              <div class="cfg-group">
+                <div class="cfg-group-label">Card to use</div>
+                <div class="cfg-options">
+                  <label class="cfg-opt">
+                    <input type="radio" name="card-source" value="spreedly" checked>
+                    <span>Spreedly test card</span>
+                    <span class="why">testCardNumber</span>
+                  </label>
+                </div>
+                <div class="cfg-sub">
+                  <p class="cfg-hint">Apple Pay does not provide a way to create a test payment token. To mark this as a
+                    test Apple Pay payment method, specify a
+                    <a href="https://developer.spreedly.com/docs/test-data#credit-cards" target="_blank" rel="noopener">test card number</a>
+                    in this field. Doing so will prevent this payment method from being used against a production
+                    gateway, while still verifying the submitted Apple Pay payment data.</p>
+                  <p class="cfg-hint">Sets
+                    <a href="https://developer.spreedly.com/reference/create-payment-method" target="_blank" rel="noopener"><code>apple_pay.test_card_number</code></a>
+                    on the create payment method request.</p>
+                  <div class="cfg-options">
+                    <label class="cfg-opt"><input type="text" class="wide" name="test-card" value="4111111111111111" autocomplete="off"></label>
+                  </div>
+                </div>
+                <div class="cfg-options">
+                  <label class="cfg-opt">
+                    <input type="radio" name="card-source" value="apple-sandbox">
+                    <span>Apple Pay sandbox card</span>
+                  </label>
+                </div>
+                <div class="cfg-sub">
+                  <p class="cfg-hint">Pay with one of
+                    <a href="https://developer.apple.com/apple-pay/sandbox-testing/#:~:text=Test%20Cards%20for%20Apps%20and%20the%20Web" target="_blank" rel="noopener">Apple's test cards</a>.
+                    This only works if your Spreedly environment is activated for real transactions.</p>
+                </div>
+              </div>
 
               <!-- Charging -->
               <details class="cfg-section">
@@ -600,16 +636,7 @@
 
               <!-- Spreedly -->
               <details class="cfg-section">
-                <summary class="cfg-heading"><span class="cfg-heading-text">Spreedly<span class="cfg-summary">Test card number and metadata</span></span><svg class="cfg-chevron" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg></summary>
-              <div class="cfg-group">
-                <div class="cfg-group-label">Test card number <code>testCardNumber</code></div>
-                <p class="cfg-hint">Spreedly stores this test card number instead of the card in Apple's payment. To
-                  try a real card, empty the field: the demo charges on Spreedly's Test gateway, so no money moves.</p>
-                <div class="cfg-options">
-                  <label class="cfg-opt"><input type="text" class="wide" name="test-card" value="4111111111111111" autocomplete="off"></label>
-                </div>
-              </div>
-
+                <summary class="cfg-heading"><span class="cfg-heading-text">Spreedly<span class="cfg-summary">Metadata</span></span><svg class="cfg-chevron" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg></summary>
               <div class="cfg-group">
                 <div class="cfg-group-label">Metadata <code>metadata</code></div>
                 <p class="cfg-hint">Stored on the Spreedly payment method. <code>key=value</code> pairs, comma-separated.

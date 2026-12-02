@@ -124,10 +124,18 @@ test.describe('Apple Pay payments — button', () => {
 });
 
 test.describe('Apple Pay payments — Express Checkout card form', () => {
-  test.beforeEach(async ({ page, baseURL }) => {
+  // The staging app loads the core-test SDK, and the production app loads the core SDK.
+  let tokenizeUrl: string;
+
+  test.beforeEach(async ({ page, baseURL, request }) => {
     test.skip(
       !baseURL?.startsWith('https://'),
       'Apple Pay only runs on an https page: set PUBLIC_APP_ORIGIN to the https app (npm run test:e2e)'
+    );
+    tokenizeUrl = TEST_DATA.APPLE_PAY_TOKENIZE_URL(
+      (await applePayPage.servesCoreTestSdk(request))
+        ? TEST_DATA.APPLE_PAY_CORE_TEST_ORIGIN
+        : TEST_DATA.APPLE_PAY_CORE_ORIGIN
     );
 
     await page.goto(MONOREPO_URLS.BASE);
@@ -137,7 +145,7 @@ test.describe('Apple Pay payments — Express Checkout card form', () => {
     await waitForAuthParams(page);
   });
 
-  // The form is open: fill it, click Pay, and check the call to core-test and what the SDK reports.
+  // The form is open: fill it, click Pay, and check the call to Spreedly and what the SDK reports.
   const payAndValidate = async (page: Page) => {
     await helperFunctions.fillExpressCheckoutForm(page, TEST_DATA.CARD_NUMBER, {
       firstName: TEST_DATA.FIRST_NAME,
@@ -152,9 +160,9 @@ test.describe('Apple Pay payments — Express Checkout card form', () => {
     const response = await tokenizeCall;
     const request = response.request();
 
-    await test.step('The card goes to core-test restricted.json from the iframe', async () => {
+    await test.step('The card goes to restricted.json on the SDK\'s Spreedly host, from the iframe', async () => {
       expect(request.method()).toBe('POST');
-      expect(request.url()).toBe(TEST_DATA.APPLE_PAY_TOKENIZE_URL);
+      expect(request.url()).toBe(tokenizeUrl);
       expect(request.headers()['content-type']).toContain('application/json');
 
       const body = request.postDataJSON();
