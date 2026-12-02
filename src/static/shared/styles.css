@@ -835,8 +835,6 @@ p {
 .flow-badge-paylater { background: #eef1f8; color: #1e3a7a; border-color: #d6ddef; }
 .flow-badge-stripe { background: #f1f0ff; color: #4b44c9; border-color: #e0ddff; }
 .flow-badge-spike { background: #fdf6e7; color: #854d0e; border-color: #f3e1b5; }
-.flow-badge-soon { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
-.flow-badge-soon-note { color: #047857; }
 
 /* A long label on a card wraps on narrow screens instead of widening the card. */
 .flow-card-content { min-width: 0; }

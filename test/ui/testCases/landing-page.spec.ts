@@ -36,7 +36,7 @@ test.describe("Landing page flow groups", () => {
 
     const tags = group(page, "Wallets").locator(".flow-group-tags .flow-badge");
     await expect(tags).toHaveText([
-      "Apple Pay · Coming soon",
+      "Apple Pay",
       "Google Pay",
       "Paze",
       "Mastercard Click to Pay",
