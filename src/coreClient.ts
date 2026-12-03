@@ -107,11 +107,17 @@ const authorizationHeader = (): string => {
 // No redirects: a 3xx from Core is returned to the caller, never followed with our credentials.
 const http = axios.create({ maxRedirects: 0 });
 
+export interface CoreRequestOptions {
+  // Gives up after this long. Without it a call waits as long as Core takes.
+  timeoutMs?: number;
+}
+
 const request = <T>(
   method: CoreMethod,
   path: string,
   body?: unknown,
-  query?: Record<string, string>
+  query?: Record<string, string>,
+  options: CoreRequestOptions = {}
 ): Promise<AxiosResponse<T>> => {
   if (!isAllowed(method, path, query)) {
     return Promise.reject(new CoreRequestRefusedError());
@@ -121,6 +127,7 @@ const request = <T>(
     url: `${new URL(config.spreedlyUrl).origin}${path}`,
     params: query,
     data: body,
+    ...(options.timeoutMs !== undefined && { timeout: options.timeoutMs }),
     headers: {
       Authorization: authorizationHeader(),
       'Content-Type': 'application/json',
@@ -135,7 +142,8 @@ type CoreData = any;
 export const core = {
   get: (path: string, query?: Record<string, string>) =>
     request<CoreData>('GET', path, undefined, query),
-  post: (path: string, body: unknown) => request<CoreData>('POST', path, body),
+  post: (path: string, body: unknown, options?: CoreRequestOptions) =>
+    request<CoreData>('POST', path, body, undefined, options),
   put: (path: string, body: unknown) => request<CoreData>('PUT', path, body),
 };
 
