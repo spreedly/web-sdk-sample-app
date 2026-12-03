@@ -366,8 +366,8 @@ longer need the instance. Pay Kit allows a new customer request only after `rest
 | `connect-src` | `https://sandbox.kit.cash.app` | `https://kit.cash.app` |
 | `frame-src` | `https://sandbox.kit.cash.app` | `https://kit.cash.app` |
 
-These are the hosts in the RFC. Confirm them in your browser's network panel during sandbox
-testing, since Pay Kit may call other Block hosts.
+Confirm these hosts in your browser's network panel during sandbox testing, since Pay Kit may
+call other Block hosts.
 
 ## Errors
 
