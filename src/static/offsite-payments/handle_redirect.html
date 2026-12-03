@@ -274,6 +274,11 @@
             
             <div id="error-message" class="error-message hidden"></div>
 
+            <!-- Afterpay only: shown while the approved purchase is still `processing` -->
+            <div id="capture-section" class="btn-group hidden">
+              <button id="capture-btn" type="button" class="btn btn-primary">Capture payment</button>
+            </div>
+
             <div class="btn-group">
               <a id="new-payment-link" href="./index.html" class="btn btn-secondary">New Payment</a>
               <a id="home-link" href="./index.html" class="btn btn-primary">Back to Home</a>
@@ -354,6 +359,10 @@
           transaction.gateway_type === 'afterpay';
         if (isAfterpay) {
           useAfterpayNavigation();
+          // An approved Afterpay purchase stays `processing` until it is captured.
+          if (resultType === 'processing') {
+            offerAfterpayCapture(transaction);
+          }
         }
       } catch (error) {
         console.error('Error fetching transaction:', error);
@@ -372,6 +381,49 @@
       document.getElementById('home-link').href = '/index.html';
       const logo = document.querySelector('.header .logo');
       if (logo) logo.href = '/index.html';
+    }
+
+    // Shows the capture button for an approved Afterpay purchase. The capture response is the
+    // outcome of the payment (the purchase itself stays `processing`), so it replaces the card.
+    function offerAfterpayCapture(purchase) {
+      const section = document.getElementById('capture-section');
+      const button = document.getElementById('capture-btn');
+      section.classList.remove('hidden');
+
+      button.addEventListener('click', async () => {
+        // One capture per click: a repeated capture can create a second capture record.
+        button.disabled = true;
+        button.textContent = 'Capturing...';
+        try {
+          const response = await SpreedlyUtils.captureAfterpayTransaction(purchase.token);
+          const capture = response.transaction;
+          if (!capture) throw new Error('No capture transaction in the response.');
+
+          section.classList.add('hidden');
+          const captured = capture.succeeded || capture.state === 'succeeded';
+          showResult(captured ? 'success' : 'error', {
+            title: captured ? 'Payment Captured' : 'Capture Failed',
+            message: captured
+              ? 'The Afterpay payment has been captured.'
+              : capture.message || 'Afterpay did not capture the payment.',
+            // Payment method and gateway come from the purchase when the capture omits them.
+            transaction: { ...purchase, ...capture },
+            transactionToken: capture.token,
+            extraRows: [['Captured purchase', purchase.token]],
+          });
+        } catch (error) {
+          // Nothing was captured, or Core never answered: let the customer try again.
+          button.disabled = false;
+          button.textContent = 'Capture payment';
+          const errorMessage = document.getElementById('error-message');
+          errorMessage.textContent =
+            error.response?.data?.errors?.[0]?.message ||
+            error.response?.data?.error ||
+            error.message ||
+            'The capture failed.';
+          errorMessage.classList.remove('hidden');
+        }
+      });
     }
 
     function getResultTitle(resultType, state) {
@@ -400,20 +452,24 @@
       const detailsContent = document.getElementById('details-content');
       const errorMessage = document.getElementById('error-message');
       
-      // Update card styling
+      // Update card styling. The classes are reset first because the card can be drawn twice
+      // (an Afterpay capture replaces the processing result).
+      card.className = 'redirect-card';
       card.classList.add(type);
       
       // Update icon
-      icon.classList.remove('loading');
+      icon.className = 'redirect-icon';
       icon.classList.add(type);
       icon.innerHTML = getIconSvg(type);
       
       // Update title and message
+      title.className = 'redirect-title';
       title.classList.add(type);
       title.textContent = data.title;
       message.textContent = data.message;
       
       // Show error detail if present
+      errorMessage.classList.add('hidden');
       if (data.errorDetail) {
         errorMessage.textContent = data.errorDetail;
         errorMessage.classList.remove('hidden');
@@ -483,6 +539,10 @@
           detailsHTML += buildDetailRow('Gateway Message', tx.response.message);
         }
         
+        for (const [label, value] of data.extraRows || []) {
+          detailsHTML += buildDetailRow(label, value);
+        }
+
         if (detailsHTML) {
           detailsContent.innerHTML = detailsHTML;
           detailsSection.classList.remove('hidden');

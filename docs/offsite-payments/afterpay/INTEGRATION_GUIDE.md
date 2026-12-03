@@ -62,6 +62,15 @@ Spreedly rejects `http://localhost` as a return URL. A page on `localhost` there
 
 `offsite-payments/handle_redirect.html` reads `transaction_token` from the return URL, loads the transaction from `GET /api/v1/transactions/:token`, and shows success, pending, processing or failure. `POST /api/v1/offsite-callback` is a stub, so no asynchronous status updates are processed.
 
+### Capture
+
+An approved Afterpay purchase stays `processing` until it is captured. For an Afterpay transaction in `processing`, the return page shows a **Capture payment** button. It calls `POST /api/v1/transactions/:transactionToken/capture`, and the page then shows the capture transaction's state. The capture response is the outcome of the payment, because the purchase itself stays `processing`.
+
+- The route checks the token with `isSpreedlyToken` (`400` otherwise), reads the transaction from Core, and answers `400` unless it is on the configured Afterpay gateway (`AFTERPAY_GATEWAY_TOKEN_NEW`; `503` when that is not set). It then calls `POST /v1/transactions/:token/capture.json` for the full amount and passes Core's status and body back.
+- A declined capture is a `422` that still carries the capture transaction. The page shows it as "Capture Failed" with the transaction's `message`. Any other error leaves the purchase `processing` and the button available again.
+- The button is disabled while the call runs, because a repeated capture can create a second capture record.
+- Partial capture, void and refund are not part of the demo.
+
 ## Environment
 
 The Afterpay page follows the other flows: it loads the SDK with `SpreedlyUtils.loadSDKScript()` (the origin comes from `SDK_BASE_URL`, production by default) and gets auth params from `SpreedlyUtils.fetchAuthParams()`. The SDK has no payment-method-type allowlist (`setupOffsitePayment` only requires a non-empty `paymentMethodType`), so every SDK version behaves the same for `afterpay`; Core validates the type.
@@ -76,6 +85,7 @@ The server only sends purchases to the gateways it is configured with (`purchase
 - Input validation (name, email, amount).
 - How the page handles purchase responses (wrong gateway, no `gateway_type`, non-https `checkout_url`, unconfigured token), with the purchase call mocked.
 - The return page for succeeded, pending, failed and missing transactions, with the transaction read mocked.
+- Capture on the return page: a succeeded capture, a declined capture (`422`), a refused capture that leaves the purchase `processing`, and no button for a succeeded purchase or another gateway, with the capture call mocked.
 - A live redirect to Afterpay's hosted checkout. It needs a working Afterpay gateway behind the app. Approving the order on Afterpay's sandbox pages is not automated.
 
 A page on `localhost` loads the SDK from the SDK dev servers (`:5000` / `:5173`). To test against the released SDK, serve the app on another host name such as `http://127.0.0.1:3000` (add it to `FRONTEND_ORIGINS`) and point Playwright's `baseURL` at it.

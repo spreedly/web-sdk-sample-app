@@ -146,4 +146,83 @@ test.describe('afterpay return page', () => {
     await expect(afterpayPage.getReturnTitle(page)).toHaveText('Payment Successful');
     await expect(afterpayPage.getReturnNewPaymentLink(page)).not.toHaveAttribute('href', '/afterpay/index.html');
   })
+
+  // An approved Afterpay purchase stays `processing` until it is captured, and the capture
+  // response is the outcome of the payment. The capture call is replaced in these tests.
+  test.describe('capture', () => {
+    const processing = () => afterpayTransaction({ state: 'processing', succeeded: false, amount: 5000, currency_code: 'USD' });
+
+    test('a processing purchase offers a capture, and a succeeded capture shows as captured', async ({ page }) => {
+      const captureCalls = await afterpayPage.mockCapture(page, 200, {
+        transaction: {
+          token: 'CAPTURE_TXN',
+          state: 'succeeded',
+          succeeded: true,
+          amount: 5000,
+          currency_code: 'USD',
+        },
+      });
+      await afterpayPage.openReturnPage(page, processing());
+      await expect(afterpayPage.getReturnTitle(page)).toHaveText('Payment Processing');
+
+      await afterpayPage.getCaptureButton(page).click();
+
+      await expect(afterpayPage.getReturnTitle(page)).toHaveText('Payment Captured');
+      await expect(afterpayPage.getCaptureButton(page)).toBeHidden();
+      await expect(afterpayPage.getReturnDetails(page)).toContainText('CAPTURE_TXN');
+      await expect(afterpayPage.getReturnDetails(page)).toContainText('succeeded');
+      await expect(afterpayPage.getReturnDetails(page)).toContainText('TXN_TEST');
+      expect(captureCalls).toHaveLength(1);
+      expect(captureCalls[0]).toContain('/transactions/TXN_TEST/capture');
+    })
+
+    test('a declined capture shows the failure message from the capture transaction', async ({ page }) => {
+      await afterpayPage.mockCapture(page, 422, {
+        transaction: {
+          token: 'CAPTURE_TXN',
+          state: 'gateway_processing_failed',
+          succeeded: false,
+          message: 'Order could not be captured',
+        },
+      });
+      await afterpayPage.openReturnPage(page, processing());
+
+      await afterpayPage.getCaptureButton(page).click();
+
+      await expect(afterpayPage.getReturnTitle(page)).toHaveText('Capture Failed');
+      await expect(afterpayPage.getReturnMessage(page)).toContainText('Order could not be captured');
+      await expect(afterpayPage.getCaptureButton(page)).toBeHidden();
+    })
+
+    test('a capture the server refuses leaves the purchase processing and allows a retry', async ({ page }) => {
+      await afterpayPage.mockCapture(page, 503, {
+        error: 'Gateway token for "afterpay" is not configured on the server.',
+      });
+      await afterpayPage.openReturnPage(page, processing());
+
+      await afterpayPage.getCaptureButton(page).click();
+
+      await expect(afterpayPage.getReturnError(page)).toContainText('not configured');
+      await expect(afterpayPage.getReturnTitle(page)).toHaveText('Payment Processing');
+      await expect(afterpayPage.getCaptureButton(page)).toBeEnabled();
+    })
+
+    test('no capture is offered once the purchase has succeeded', async ({ page }) => {
+      await afterpayPage.openReturnPage(page, afterpayTransaction({ state: 'succeeded', succeeded: true }));
+      await expect(afterpayPage.getReturnTitle(page)).toHaveText('Payment Successful');
+      await expect(afterpayPage.getCaptureButton(page)).toBeHidden();
+    })
+
+    test('no capture is offered for a processing purchase on another gateway', async ({ page }) => {
+      await afterpayPage.openReturnPage(page, {
+        token: 'TXN_TEST',
+        gateway_type: 'paypal',
+        payment_method: { payment_method_type: 'paypal' },
+        state: 'processing',
+        succeeded: false,
+      });
+      await expect(afterpayPage.getReturnTitle(page)).toHaveText('Payment Processing');
+      await expect(afterpayPage.getCaptureButton(page)).toBeHidden();
+    })
+  })
 })

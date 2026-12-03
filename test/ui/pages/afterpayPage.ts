@@ -69,4 +69,23 @@ export const afterpayPage = {
   getReturnTitle: (page: Page) => page.locator(SELECTORS.REDIRECT_TITLE),
 
   getReturnNewPaymentLink: (page: Page) => page.locator(SELECTORS.REDIRECT_NEW_PAYMENT_LINK),
+
+  getReturnMessage: (page: Page) => page.locator(SELECTORS.REDIRECT_MESSAGE),
+
+  getReturnError: (page: Page) => page.locator(SELECTORS.REDIRECT_ERROR_MESSAGE),
+
+  getReturnDetails: (page: Page) => page.locator(SELECTORS.REDIRECT_DETAILS),
+
+  getCaptureButton: (page: Page) => page.locator(SELECTORS.REDIRECT_CAPTURE_BUTTON),
+
+  // Replace the backend capture call and record the transaction token it was made for. Call it
+  // before openReturnPage. (The transaction read mock only matches /transactions/<token>.)
+  mockCapture: async (page: Page, status: number, body: object) => {
+    const captured: string[] = [];
+    await page.route('**/api/v1/transactions/*/capture', route => {
+      captured.push(route.request().url());
+      return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    });
+    return captured;
+  },
 };
