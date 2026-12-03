@@ -121,6 +121,15 @@ test.describe('Callers that cannot log in are let through', () => {
     );
   });
 
+  test('iOS and Android app-link verification files', async ({ request }) => {
+    for (const file of [
+      '/.well-known/apple-app-site-association',
+      '/.well-known/assetlinks.json',
+    ]) {
+      expect((await request.get(`${baseURL}${file}`)).status()).toBe(200);
+    }
+  });
+
   test('a path that only starts like an open one still needs the login', async ({
     request,
   }) => {
