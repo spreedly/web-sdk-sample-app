@@ -1,4 +1,4 @@
-import { Page, Route } from '@playwright/test';
+import { expect, Page, Route } from '@playwright/test';
 import { SELECTORS } from '../util/test-constants';
 
 // Sandbox identifiers inlined in src/static/cash-app-pay/cash-app-pay.js.
@@ -34,7 +34,19 @@ const json = (route: Route, status: number, body: unknown) =>
     status,
   });
 
+// The first product on the product page, added once (src/static/cash-app-pay/products.js: Jacket).
+export const CASH_APP_FIRST_PRODUCT_CENTS = 2400;
+
 export const cashAppPayPage = {
+  /** The product page needs a product in the cart before it opens the checkout page. */
+  addProductAndProceed: async (page: Page) => {
+    await page.locator(SELECTORS.CASH_APP_PAY_PRODUCT_ADD).first().click();
+    const proceed = page.locator(SELECTORS.CASH_APP_PAY_PROCEED);
+    await expect(proceed).toBeEnabled();
+    await proceed.click();
+    await page.waitForURL(/\/cash-app-pay\/checkout\.html/);
+  },
+
   /**
    * Replaces Block's Pay Kit with a synthetic window.CashApp. The real pay.js is aborted; the stub
    * records customerRequest / render / update calls in window.__cashAppStub and lets a spec fire
@@ -68,7 +80,7 @@ export const cashAppPayPage = {
         removeEventListener(type: string, listener: (data?: unknown) => void) {
           listeners[type] = (listeners[type] || []).filter(l => l !== listener);
         },
-        async render(target, options) {
+        async render(target: any, options: any) {
           const targetLabel = typeof target === 'string' ? target : target?.id || '';
           stub.calls.render.push({ options, target: targetLabel });
           const host = typeof target === 'string' ? document.querySelector(target) : target;

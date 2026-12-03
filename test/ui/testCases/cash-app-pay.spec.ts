@@ -1,6 +1,7 @@
 import { test, expect } from '../util/fixtures';
 import { landingPage } from '../pages/landingPage';
 import {
+  CASH_APP_FIRST_PRODUCT_CENTS,
   CASH_APP_SANDBOX,
   CASH_APP_SYNTHETIC_APPROVAL,
   CASH_APP_SYNTHETIC_TOKEN,
@@ -21,6 +22,7 @@ test.describe('Cash App Pay', () => {
     paymentMethodRequests = cashAppPayPage.capturePaymentMethodRequests(page);
     await page.goto(MONOREPO_URLS.BASE);
     await landingPage.clickOnCashAppPayButton(page);
+    await cashAppPayPage.addProductAndProceed(page);
     await cashAppPayPage.forceStandalone(page);
     const ready = await cashAppPayPage.waitForDemo(page);
     test.skip(!ready, 'The loaded SDK build has no SpreedlyCashAppPay yet');
@@ -34,11 +36,11 @@ test.describe('Cash App Pay', () => {
     expect(calls.customerRequest[0]).toEqual({
       actions: {
         payment: {
-          amount: { currency: 'USD', value: 1234 },
+          amount: { currency: 'USD', value: CASH_APP_FIRST_PRODUCT_CENTS },
           scopeId: CASH_APP_SANDBOX.merchantId,
         },
       },
-      redirectURL: expect.stringContaining(MONOREPO_URLS.CASH_APP_PAY),
+      redirectURL: expect.stringContaining(MONOREPO_URLS.CASH_APP_PAY_CHECKOUT),
     });
     expect(calls.render[0]).toEqual({
       options: {
@@ -92,7 +94,7 @@ test.describe('Cash App Pay', () => {
     await page.locator(SELECTORS.CASH_APP_PAY_PURCHASE_BUTTON).click();
 
     expect((await purchaseRequest).postDataJSON()).toEqual({
-      amount: 1234,
+      amount: CASH_APP_FIRST_PRODUCT_CENTS,
       currency_code: 'USD',
       grant_id: 'GRG_SYNTHETIC',
       payment_method_token: CASH_APP_SYNTHETIC_TOKEN,
@@ -162,30 +164,68 @@ test.describe('Cash App Pay', () => {
     await expect(page.locator(SELECTORS.CASH_APP_PAY_STATUS)).toContainText('CUSTOMER_REQUEST_FAILED');
   });
 
-  test('updates the open request when the total changes', async ({ page }) => {
-    await page.locator(SELECTORS.CASH_APP_PAY_AMOUNT).fill('20.00');
-    await page.locator(SELECTORS.CASH_APP_PAY_AMOUNT).press('Tab');
+  test('shows the cart total read-only and starts the request exactly once', async ({ page }) => {
+    // The total is text from the cart, not an input the shopper can change.
+    await expect(page.locator(SELECTORS.CASH_APP_PAY_AMOUNT)).toHaveText('$24.00');
+    await expect(page.locator(`input${SELECTORS.CASH_APP_PAY_AMOUNT}`)).toHaveCount(0);
 
-    await expect
-      .poll(async () => (await cashAppPayPage.getStubCalls(page)).update)
-      .toEqual([
-        {
-          actions: {
-            payment: {
-              amount: { currency: 'USD', value: 2000 },
-              scopeId: CASH_APP_SANDBOX.merchantId,
-            },
-          },
-        },
-      ]);
-    expect((await cashAppPayPage.getStubCalls(page)).customerRequest).toHaveLength(1);
+    const calls = await cashAppPayPage.getStubCalls(page);
+    expect(calls.customerRequest).toHaveLength(1);
+    expect(calls.update).toEqual([]);
   });
 
-  test('reports UPDATE_REJECTED once the shopper has started', async ({ page }) => {
-    await cashAppPayPage.setUpdateResult(page, false);
-    await page.locator(SELECTORS.CASH_APP_PAY_AMOUNT).fill('20.00');
-    await page.locator(SELECTORS.CASH_APP_PAY_AMOUNT).press('Tab');
-    await expect(page.locator(SELECTORS.CASH_APP_PAY_STATUS)).toContainText('UPDATE_REJECTED');
+  test('rebuilds the request, not updates it, when the reference ID changes', async ({ page }) => {
+    await page.locator(SELECTORS.CASH_APP_PAY_REFERENCE).fill('order-1001');
+    await page.locator(SELECTORS.CASH_APP_PAY_REFERENCE).press('Tab');
+
+    await expect
+      .poll(async () => (await cashAppPayPage.getStubCalls(page)).customerRequest.length)
+      .toBe(2);
+    const calls = await cashAppPayPage.getStubCalls(page);
+    expect(calls.update).toEqual([]);
+    expect(calls.customerRequest[1]).toEqual(
+      expect.objectContaining({
+        actions: {
+          payment: {
+            amount: { currency: 'USD', value: CASH_APP_FIRST_PRODUCT_CENTS },
+            scopeId: CASH_APP_SANDBOX.merchantId,
+          },
+        },
+        referenceId: 'order-1001',
+      })
+    );
+  });
+});
+
+test.describe('Cash App Pay — product page', () => {
+  test('Proceed needs a product, and carries the cart to checkout', async ({ page }) => {
+    await page.goto(`${MONOREPO_URLS.CASH_APP_PAY}?sdk=hosted-fields`);
+    await expect(page.locator(SELECTORS.CASH_APP_PAY_PROCEED)).toBeDisabled();
+
+    await page.locator(SELECTORS.CASH_APP_PAY_PRODUCT_ADD).first().click();
+    await expect(page.locator(SELECTORS.CASH_APP_PAY_CART_TOTAL)).toHaveText('$24.00');
+    await page.locator(SELECTORS.CASH_APP_PAY_PROCEED).click();
+
+    await page.waitForURL(/\/cash-app-pay\/checkout\.html/);
+    const url = new URL(page.url());
+    expect(url.searchParams.get('sdk')).toBe('hosted-fields');
+    expect(url.searchParams.get('cart')).toBe('prod_1:1');
+  });
+
+  test('checkout without a valid cart shows the empty-cart state and never starts Pay Kit', async ({
+    page,
+  }) => {
+    await cashAppPayPage.installCashAppStub(page);
+    // An amount in the URL is ignored, and unknown products or quantities are dropped.
+    await page.goto(
+      `${MONOREPO_URLS.CASH_APP_PAY_CHECKOUT}?sdk=hosted-fields&amount=999.00&cart=prod_9:1,prod_1:99`
+    );
+
+    await expect(page.locator(SELECTORS.CASH_APP_PAY_EMPTY_CART)).toBeVisible();
+    await expect(page.locator(SELECTORS.CASH_APP_PAY_WORKSPACE)).toBeHidden();
+    const calls = await cashAppPayPage.getStubCalls(page);
+    expect(calls.pay).toEqual([]);
+    expect(calls.customerRequest).toEqual([]);
   });
 });
 
@@ -198,6 +238,7 @@ test.describe('Cash App Pay — Spreedly rejects the payment method', () => {
     const paymentMethodRequests = cashAppPayPage.capturePaymentMethodRequests(page);
     await page.goto(MONOREPO_URLS.BASE);
     await landingPage.clickOnCashAppPayButton(page);
+    await cashAppPayPage.addProductAndProceed(page);
     await cashAppPayPage.forceStandalone(page);
     const ready = await cashAppPayPage.waitForDemo(page);
     test.skip(!ready, 'The loaded SDK build has no SpreedlyCashAppPay yet');

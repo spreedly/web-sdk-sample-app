@@ -1,6 +1,9 @@
 # Cash App Pay — Demo Guide
 
-The demo at `/cash-app-pay/index.html` runs `SpreedlyCashAppPay` against Block's sandbox Pay Kit.
+The demo runs `SpreedlyCashAppPay` against Block's sandbox Pay Kit, in two pages like the Apple Pay
+demo. `/cash-app-pay/index.html` is a product page: pick products (three, up to 5 of each), and
+**Proceed** opens `/cash-app-pay/checkout.html?sdk=<SDK>&cart=prod_1:2,...`. The checkout page
+prices the cart from `products.js` (it never trusts an amount in the URL) and only handles checkout.
 After the shopper approves, **Tokenize** calls `tokenize()` and the SDK creates a Spreedly
 `cash_app_pay` payment method, and **Complete purchase** has this app's server charge it on its
 Afterpay gateway.
@@ -16,7 +19,8 @@ Afterpay gateway.
    fresh auth params from `GET /api/v1/auth/params`.
 3. Gets an instance from `await SpreedlyCashAppPay.load(config)` (on the Hosted Fields bundle this
    downloads the SDK's `cashAppPay.js` chunk) with `redirectURL` set to this page, registers the
-   event handlers, then calls `setup()` and `beginCheckout({ amount })`.
+   event handlers, then calls `setup()` and `beginCheckout({ amount })` once, with the cart's total.
+   With no valid cart the page shows "Your cart is empty" and never starts Pay Kit.
 4. On `cashAppApproved` (Pay Kit's approval, unmodified) the page keeps the approval, shows the
    cashtag, grant expiry and "Generated" in place of the grant ID (the ID itself stays out of the
    DOM), and enables **Tokenize**. No payment method exists yet.
@@ -37,11 +41,12 @@ Afterpay gateway.
 
 Controls:
 
-- **Order total**: calls `beginCheckout()` again (or `setCashAppCheckout()` inside the Express
-  Checkout form), which updates the request until the shopper interacts. After a mobile redirect
-  return (`cash_request_id` in the URL), Pay Kit refuses the update and the page shows
-  `UPDATE_REJECTED`; press **New checkout** to start over.
+- **Order total**: read-only on the checkout page, from the cart. Pay Kit rejects an amount change
+  once the shopper has started (`UPDATE_REJECTED`), so the page never updates a request in place.
+  To change the items, use **Change products** or the back link; the page returns to the product
+  page. A mobile redirect return keeps `cart` in the URL, so the total survives it.
 - **Reference ID**: the customer request's `referenceId`, also sent as the purchase's `order_id`.
+  Changing it rebuilds the checkout with a fresh request (it is not updated in place).
 - **Placement** (Express Checkout bundle only): **Inside the Express Checkout form** is the default
   and draws the Cash App Pay button in the wallet row above the card form
   (`expressCheckout({ cashApp })`). **Standalone button** is today's `SpreedlyCashAppPay.load()`
@@ -53,7 +58,7 @@ Controls:
   default it to `US`. Neither the page nor the SDK validates them; Spreedly does, and a rejected
   field shows as `TOKENIZATION_FAILED` with Spreedly's reason.
 - **Button options**: rebuild the instance.
-- **New checkout**: reloads the page as `/cash-app-pay/index.html?sdk=<current SDK>`, without Cash App's `cash_request_id`, so a fresh checkout starts.
+- **New checkout**: reloads the page as `/cash-app-pay/checkout.html?sdk=<current SDK>&cart=<same cart>`, without Cash App's `cash_request_id`, so a fresh checkout starts with the same items.
 
 Every SDK event is written to the event log.
 
@@ -67,7 +72,7 @@ Every SDK event is written to the event log.
 3. Set `AFTERPAY_GATEWAY_TOKEN_NEW` in `.env` to an Afterpay gateway in the same Spreedly
    environment as `SPREEDLY_ENVIRONMENT_KEY_NEW`.
 4. `npm run dev`, open `http://localhost:3000/cash-app-pay/index.html?sdk=hosted-fields` (or
-   `?sdk=express-checkout`).
+   `?sdk=express-checkout`), add a product and press **Proceed**.
 
 ## Testing
 
@@ -78,8 +83,9 @@ Every SDK event is written to the event log.
   alone sends nothing, the `payment_methods.json` body after **Tokenize** (the page's fields,
   `country: US`, no grant), address and metadata inputs built into the preview and sent as given, an email the SDK doesn't validate, the
   purchase body (token and `grant_id`), a Core rejection (`TOKENIZATION_FAILED`) and its retry with
-  a new nonce on the same approval, decline, dismiss, failure, amount update and
-  `UPDATE_REJECTED`. It skips
+  a new nonce on the same approval, decline, dismiss, failure, a read-only total with exactly one
+  customer request, a reference ID change that rebuilds the request (no update call), the
+  product page's Proceed and cart URL, and the empty-cart state. It skips
   itself if the loaded SDK build has no `SpreedlyCashAppPay`. Run it locally with
   `npm run test:e2e:local -- cash-app-pay`.
 - **Manual (sandbox):**

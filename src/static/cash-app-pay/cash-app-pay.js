@@ -1,5 +1,9 @@
 /**
- * Cash App Pay Demo
+ * Cash App Pay Demo (checkout page)
+ * Opened from the product page (index.html) with ?cart=; the total is priced from products.js and
+ * fixed for the whole checkout, because Pay Kit rejects an amount change once the shopper has
+ * started (UPDATE_REJECTED).
+ *
  * Uses `await SpreedlyCashAppPay.load(config)` with the merchant-loaded Pay Kit script. On the
  * Hosted Fields bundle, load() downloads the SDK's cashAppPay.js chunk on first use.
  *
@@ -27,6 +31,10 @@ let latestMountId = 0;
 let lastApproval = null;
 let lastToken = null;
 let lastGrantId = null;
+// Fixed by the cart from the product page. Pay Kit rejects an amount change once the shopper has
+// started (UPDATE_REJECTED), so this page never updates a request in place.
+let cart = {};
+let orderTotalCents = null;
 
 const elements = {};
 
@@ -36,7 +44,9 @@ function initElements() {
   elements.workspace = document.getElementById('cap-workspace');
   elements.errorState = document.getElementById('error-state');
   elements.errorMessage = document.getElementById('error-message');
+  elements.emptyCart = document.getElementById('empty-cart-state');
   elements.amount = document.getElementById('cap-amount');
+  elements.orderItems = document.getElementById('cap-order-items');
   elements.reference = document.getElementById('cap-reference');
   elements.paymentMethodFields = document.getElementById('cap-payment-method-fields');
   elements.metadataRows = document.getElementById('cap-metadata-rows');
@@ -83,13 +93,57 @@ function showFatalError(message) {
   elements.errorMessage.textContent = message;
 }
 
-/** Order total in cents, or null when the field isn't a positive dollar amount */
+/** Order total in cents, fixed by the cart, or null when there is no cart */
 function getAmountCents() {
-  const value = Number.parseFloat(elements.amount.value);
-  if (!Number.isFinite(value) || value <= 0) {
-    return null;
+  return orderTotalCents;
+}
+
+/** The ?sdk= query that carries the chosen SDK bundle back to the product page */
+function sdkQuery() {
+  return new URLSearchParams({ sdk: SpreedlyUtils.getSDKType() }).toString();
+}
+
+/**
+ * Reads the cart from the product page (?cart=). It is priced from products.js, never from an
+ * amount in the URL. Returns false when there is no valid cart.
+ */
+function applyCartFromProductPage() {
+  const { fromParam, findProduct, totalCents } = window.CashAppPayDemoProducts;
+  cart = fromParam(new URLSearchParams(window.location.search).get('cart'));
+  const entries = Object.entries(cart);
+  if (!entries.length) {
+    orderTotalCents = null;
+    return false;
   }
-  return Math.round(value * 100);
+  orderTotalCents = totalCents(cart);
+  elements.orderItems.replaceChildren(
+    ...entries.map(([id, qty]) => {
+      const product = findProduct(id);
+      const row = document.createElement('div');
+      row.className = 'order-item';
+      row.innerHTML =
+        '<div class="order-item-name"><span></span><span></span><span class="order-item-qty"></span></div><span></span>';
+      const [emoji, name, qtyLabel] = row.querySelectorAll('.order-item-name span');
+      emoji.textContent = product.emoji;
+      name.textContent = product.name;
+      qtyLabel.textContent = `× ${qty}`;
+      row.lastElementChild.textContent = SpreedlyUtils.formatCurrency(
+        (Math.round(product.price * 100) * qty) / 100
+      );
+      return row;
+    })
+  );
+  elements.amount.textContent = SpreedlyUtils.formatCurrency(orderTotalCents / 100);
+  return true;
+}
+
+/** Points the page's links back at the product page, keeping the chosen SDK bundle */
+function wireProductLinks() {
+  const productsUrl = `./index.html?${sdkQuery()}`;
+  ['back-link', 'cap-change-products', 'cap-products-link', 'empty-cart-link'].forEach(id => {
+    const link = document.getElementById(id);
+    if (link) link.href = productsUrl;
+  });
 }
 
 function getReferenceId() {
@@ -264,9 +318,7 @@ function ecDisplay() {
 }
 
 function payButtonText() {
-  const cents = getAmountCents();
-  const dollars = cents === null ? '0.00' : (cents / 100).toFixed(2);
-  return `Pay $${dollars}`;
+  return `Pay $${(getAmountCents() / 100).toFixed(2)}`;
 }
 
 function showPlacement() {
@@ -310,20 +362,13 @@ function expressCheckoutOptions() {
   };
 }
 
-function onCheckoutDetailsChange() {
-  if (placement() !== 'express-checkout') {
-    if (cashAppInstance?.isInitialized()) beginCheckout();
-    return;
-  }
-  if (!checkout) return;
-  const amount = getAmountCents();
-  if (amount === null) {
-    SpreedlyUtils.showStatus('status-message', 'Enter an order total greater than 0.', 'error');
-    return;
-  }
-  checkout.setCashAppCheckout({ amount, currency: 'USD', referenceId: getReferenceId() });
-  checkout.updateTextElement('submitBtnText', payButtonText());
-  logEvent(`setCashAppCheckout({ amount: ${amount} })`, 'info');
+/**
+ * The reference ID is part of the Cash App request, which Pay Kit won't update once the shopper
+ * has started. So changing it rebuilds the checkout with a fresh request instead.
+ */
+function onReferenceChange() {
+  logEvent('Reference ID changed — rebuilding', 'info');
+  mountCheckout();
 }
 
 async function mountCheckout() {
@@ -356,12 +401,6 @@ async function mountExpressCheckout() {
   resetResult();
   SpreedlyUtils.hideStatus('status-message');
   showPlacement();
-
-  const amount = getAmountCents();
-  if (amount === null) {
-    SpreedlyUtils.showStatus('status-message', 'Enter an order total greater than 0.', 'error');
-    return;
-  }
 
   let authDetails;
   try {
@@ -405,10 +444,6 @@ async function mountExpressCheckout() {
 
 function openExpressCheckout() {
   if (!checkout) return;
-  if (getAmountCents() === null) {
-    SpreedlyUtils.showStatus('status-message', 'Enter an order total greater than 0.', 'error');
-    return;
-  }
   if (ecDisplay() === 'dialog') {
     elements.ecDialog.classList.remove('hidden');
     logEvent('Merchant dialog opened');
@@ -472,7 +507,6 @@ async function mountCashAppPay() {
     return;
   }
   cashAppInstance = instance;
-  // Before setup(): on a mobile redirect return the approval arrives right after it.
   registerEvents(instance);
 
   const { error: setupError } = await instance.setup();
@@ -483,10 +517,11 @@ async function mountCashAppPay() {
   await beginCheckout();
 }
 
+/** Starts the Cash App request once, with the cart's total. It is never updated in place. */
 async function beginCheckout() {
   const amount = getAmountCents();
   if (amount === null) {
-    SpreedlyUtils.showStatus('status-message', 'Enter an order total greater than 0.', 'error');
+    SpreedlyUtils.showStatus('status-message', 'Your cart is empty.', 'error');
     return;
   }
   const { error } = await cashAppInstance.beginCheckout({
@@ -571,8 +606,7 @@ async function purchase() {
 }
 
 function wireControls() {
-  elements.amount.addEventListener('change', onCheckoutDetailsChange);
-  elements.reference.addEventListener('change', onCheckoutDetailsChange);
+  elements.reference.addEventListener('change', onReferenceChange);
   document.querySelectorAll('.cap-remount').forEach(control => {
     control.addEventListener('change', () => {
       logEvent('Button option changed — rebuilding', 'info');
@@ -600,8 +634,12 @@ function wireControls() {
   elements.tokenizeBtn.addEventListener('click', tokenize);
   elements.purchaseBtn.addEventListener('click', purchase);
   elements.newCheckoutBtn.addEventListener('click', () => {
-    const sdkType = encodeURIComponent(SpreedlyUtils.getSDKType());
-    window.location.href = `${window.location.origin}/cash-app-pay/index.html?sdk=${sdkType}`;
+    // Same cart, without Cash App's cash_request_id, so a fresh request starts.
+    const params = new URLSearchParams({
+      sdk: SpreedlyUtils.getSDKType(),
+      cart: window.CashAppPayDemoProducts.toParam(cart),
+    });
+    window.location.href = `${window.location.origin}/cash-app-pay/checkout.html?${params}`;
   });
   window.addEventListener('beforeunload', () => {
     cashAppInstance?.destroy();
@@ -611,6 +649,14 @@ function wireControls() {
 
 function init() {
   initElements();
+  wireProductLinks();
+
+  // No cart, no checkout: Pay Kit is never started.
+  if (!applyCartFromProductPage()) {
+    elements.loadingState.classList.add('hidden');
+    elements.emptyCart.classList.remove('hidden');
+    return;
+  }
 
   SpreedlyUtils.loadSDKScript(async loadError => {
     if (loadError) {

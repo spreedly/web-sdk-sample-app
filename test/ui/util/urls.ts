@@ -10,6 +10,7 @@ export const MONOREPO_URLS = {
     APPLE_PAY_CHECKOUT: "/apple-pay/checkout.html",
     GOOGLE_PAY: "/google-pay/index.html",
     CASH_APP_PAY: "/cash-app-pay/index.html",
+    CASH_APP_PAY_CHECKOUT: "/cash-app-pay/checkout.html",
   } as const;
 
    
