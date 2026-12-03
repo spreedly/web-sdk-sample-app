@@ -33,8 +33,7 @@ grant ID through your Afterpay gateway.
 ### 1. Load the scripts
 
 Load Pay Kit, then a Spreedly bundle. Both the Hosted Fields and Express Checkout bundles expose
-`window.SpreedlyCashAppPay`. Pay Kit must come from Block's CDN; it can't be bundled or
-self-hosted.
+`window.SpreedlyCashAppPay`. Pay Kit must be loaded from Block's URL. The SDK doesn't bundle or host it.
 
 The Cash App Pay code isn't part of the Hosted Fields `index.js`. `SpreedlyCashAppPay.load()`
 downloads it on first use (`cashAppPay.js`, next to `index.js` on the same Spreedly host), so pages
@@ -204,7 +203,7 @@ Authorization: Basic base64(environment_key:access_secret)
 {
   "transaction": {
     "payment_method_token": "{token}",
-    "amount": "5000",
+    "amount": 5000,
     "currency_code": "USD",
     "order_id": "order-789",
     "description": "Cash App Pay purchase",
@@ -323,7 +322,7 @@ Pay button, then the one divider.
 | Method | What it does |
 |--------|----------------|
 | `setCashAppCheckout({ amount, currency?, referenceId? })` | Updates the amount before the shopper interacts. After that Pay Kit answers `UPDATE_REJECTED`; call `restartCashApp()`, then this method. The value is kept for the next `expressCheckout()` on this instance. |
-| `tokenizeCashApp(approved, paymentMethod)` | Same as [`tokenize()`](#5-tokenize). The card form's fields are not used. |
+| `tokenizeCashApp(approved, paymentMethod)` | Same as [`tokenize()`](#5-tokenize). The card form's fields are not used. With no Cash App Pay instance (no `cashApp` option, or it was disabled), it resolves `{ error }` and fires `cashAppError` with `DEVELOPER_ERROR`. |
 | `restartCashApp()` | Same as `restart()`. The card form stays. |
 | `updateAuthDetails(authDetails)` | Replaces the auth details of the card form and the Cash App Pay button together. Call it after `TOKENIZATION_FAILED`, then `tokenizeCashApp()` again with the same approval. |
 

@@ -63,8 +63,8 @@ emits `cashAppTokenGenerated` or `cashAppError`, and resolves to the same
 | `paymentMethod` | `CashAppPayPaymentMethodData` | Optional. Spreedly `payment_method` fields, sent as given. See [Payment method fields](#payment-method-fields). |
 
 `paymentMethod` is sent unchanged, so Spreedly, not the SDK, validates it: a rejected field
-comes back as `TOKENIZATION_FAILED` with Spreedly's `errors` in `details`. The object is copied
-when you call `tokenize()`, so changing it afterwards doesn't affect the request. A call made while
+comes back as `TOKENIZATION_FAILED` with Spreedly's `errors` in `details`. The top-level fields are copied
+when you call `tokenize()`, so changing them afterwards doesn't affect the request. Nested objects such as `metadata` are shared, not copied, so don't change them until `tokenize()` resolves. A call made while
 another is still running resolves `{ error }` without a request or an event. The grant is not sent
 to Spreedly.
 
@@ -85,6 +85,11 @@ cashApp.on('cashAppApproved', async approved => {
   if (!error) await chargeOnServer(token, grantId);
 });
 ```
+
+##### `CashAppPayTokenizeResult`
+
+The value `tokenize()` resolves to, not an event. `{ token?, grantId?, paymentMethod?, error? }`:
+the `CashAppPayTokenGeneratedEvent` fields on success, or only `error` (a message) on failure.
 
 ##### Payment method fields
 
@@ -128,14 +133,14 @@ if (result.error) {
 
 #### `destroy(): void`
 
-Removes Pay Kit listeners and UI and drops all callbacks. Later calls return an error.
+Removes Pay Kit listeners and UI and drops all callbacks. Later calls to `setup()`, `beginCheckout()` and `tokenize()` resolve `{ error }`. `restart()` does nothing, `updateAuthDetails()` logs a warning and returns, and `isInitialized()` returns `false`.
 
 ## `CashAppPayConfig`
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `authDetails` | `AuthDetails` | Yes | `{ environment_key, certificate_token, nonce, signature, timestamp }`, signed server-side. Copied and frozen; replace it with [`updateAuthDetails()`](#updateauthdetailsauthdetails-void) after a failed tokenization. A new checkout needs a new instance. |
-| `clientId` | `string` | Yes | Cash App Client ID. A prefix that doesn't match `environment` logs a warning. |
+| `clientId` | `string` | Yes | Cash App Client ID. A prefix that doesn't match `environment`, or a page that loads the other environment's Pay Kit script, logs a warning. |
 | `merchantId` | `string` | One of | Cash App Network API merchant ID. Pay Kit payment `scopeId` when set. |
 | `brandId` | `string` | One of | Cash App brand ID (`BRAND_…`). Pay Kit payment `scopeId` when `merchantId` is omitted. |
 | `redirectURL` | `string` | Yes | Absolute `https` URL where mobile shoppers return. `http` only on localhost. |
@@ -148,7 +153,7 @@ Supply `merchantId` or `brandId`. `load()` rejects if neither is set. When both 
 
 ### `CashAppPayButtonOptions`
 
-| Field | Values (default first) |
+| Field | Values |
 |-------|------------------------|
 | `shape` | `round`, `semiround` |
 | `size` | `medium`, `small` |
@@ -156,7 +161,7 @@ Supply `merchantId` or `brandId`. `load()` rejects if neither is set. When both 
 | `width` | `static`, `full` |
 
 `load()` rejects any other key or value. Block's Pay Kit docs also describe the themes
-`monochromeDark`, `monochromeLight` and `green` and a `label` option, but the Pay Kit Block serves
+`monochromeDark`, `monochromeLight` and `green` and a `label` option, but the Pay Kit script Block serves
 (`v1/pay.js` 1.0.33) rejects those themes and ignores `label`, so the SDK doesn't accept them yet.
 
 ## Express Checkout
@@ -168,8 +173,8 @@ class, fired on the Express Checkout instance. Card tokens still arrive on `toke
 | Method | Behavior |
 |--------|----------|
 | `expressCheckout({ cashApp })` | `ExpressCheckoutCashAppConfig`: a [`CashAppPayConfig`](#cashapppayconfig) without `authDetails` or `renderTarget`. `amount` (cents) is required. `currency` is `'USD'` when set. `button.width` defaults to `'full'`. Embedded mode only (`parentContainerId`): draws a wallet row above the iframe (the Pay Kit button, then a divider), shown once the button has rendered. Dialog mode opens the card form without the row. An invalid option and dialog mode do not throw: the form mounts without the button, and `cashAppError` fires with `DEVELOPER_ERROR`. |
-| `setCashAppCheckout({ amount, currency?, referenceId? })` | Same update as a later [`beginCheckout()`](#begincheckoutoptions-promise). Kept for the next `expressCheckout()` call. An invalid amount fires `cashAppError` with `DEVELOPER_ERROR` and leaves the previous amount. Logs a warning and does nothing without a `cashApp` option. |
-| `tokenizeCashApp(approved, paymentMethod?)` | Same as [`tokenize()`](#tokenizeapproved-paymentmethod-promise). Resolves to `{ token, grantId, paymentMethod }` or `{ error }`. |
+| `setCashAppCheckout({ amount, currency?, referenceId? })` | Same update as a later [`beginCheckout()`](#begincheckoutoptions-promisecashapppaycheckoutresult). Kept for the next `expressCheckout()` call. An invalid amount fires `cashAppError` with `DEVELOPER_ERROR` and leaves the previous amount. Logs a warning and does nothing without a `cashApp` option. |
+| `tokenizeCashApp(approved, paymentMethod?)` | Same as [`tokenize()`](#tokenizeapproved-paymentmethod-promisecashapppaytokenizeresult). Resolves to `{ token, grantId, paymentMethod }` or `{ error }`. With no Cash App Pay instance (no `cashApp` option, or it was disabled), it resolves `{ error }` and fires `cashAppError` with `DEVELOPER_ERROR`. |
 | `restartCashApp()` | Same as [`restart()`](#restart-void). The card form stays. Logs a warning and does nothing without a `cashApp` option. |
 | `updateAuthDetails(authDetails)` | Replaces the auth details of the card form and the Cash App Pay button together, and those used by the next `expressCheckout()` call. Call it after `cashAppError` with `TOKENIZATION_FAILED`. Throws if a field is missing or `environment_key` / `certificate_token` changed. |
 | `close()` / `destroy()` | Removes the form and the wallet row and destroys the Cash App Pay button. |
@@ -184,11 +189,11 @@ the card form with it.
 | Event | Payload | When |
 |-------|---------|------|
 | `cashAppReady` | — | `setup()` succeeded. |
-| `cashAppApproved` | `CashAppPayApprovedEvent` | The shopper approved in Cash App. Call `tokenize()` next. |
-| `cashAppTokenGenerated` | `CashAppPayTokenGeneratedEvent` | `tokenize()` created a Spreedly payment method. |
+| `cashAppApproved` | [`CashAppPayApprovedEvent`](#cashapppayapprovedevent) | The shopper approved in Cash App. Call `tokenize()` next. |
+| `cashAppTokenGenerated` | [`CashAppPayTokenGeneratedEvent`](#cashapppaytokengeneratedevent) | `tokenize()` created a Spreedly payment method. |
 | `cashAppDeclined` | — | The shopper declined in Cash App. |
 | `cashAppDismissed` | — | The shopper closed the QR code / Pay Kit UI. |
-| `cashAppError` | `CashAppPayError` | Any failure. |
+| `cashAppError` | [`CashAppPayError`](#cashapppayerror) | Any failure. |
 
 `cashAppApproved` fires at most once per customer request. The SDK doesn't create a payment
 method until you call `tokenize()`.
@@ -202,18 +207,13 @@ Pay Kit's `CUSTOMER_REQUEST_APPROVED` data, passed on unmodified. Pass the whole
 |-------|------|-------------|
 | `grants.payment.grantId` | `string` | The single-use Cash App payment grant. Also in `cashAppTokenGenerated`. |
 | `grants.payment.expiresAt` | `Date \| string` | When the payment grant expires. |
-| `grants.onFile` | `object?` | An on-file grant, if Pay Kit returns one. |
+| `grants.onFile` | `{ grantId: string, expiresAt?: Date \| string }`, optional | An on-file grant, if Pay Kit returns one. |
 | `customerProfile.cashtag` | `string?` | The shopper's $Cashtag. |
 | `customerProfile.id` | `string?` | The shopper's Cash App customer ID. |
 | `referenceId` | `string?` | The request's `referenceId`. |
 
 Treat the grant ID and customer ID like the token: send them only to your server, and don't log
 them.
-
-### `CashAppPayTokenizeResult`
-
-`{ token?, grantId?, paymentMethod?, error? }`: the `CashAppPayTokenGeneratedEvent` fields on
-success, or only `error` (a message) on failure.
 
 ### `CashAppPayTokenGeneratedEvent`
 
