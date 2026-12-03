@@ -88,11 +88,40 @@ Do not reintroduce `POST /api/v1/payment_methods` as a forwarder to
   Unsuffixed legacy vars in `.env` are dead. README's setup section doesn't mention
   `.env` at all — the server won't work without it.
 - **Exception: the Paze vars are unsuffixed.** Web checkout: `PAZE_CERTIFICATE_TOKEN`,
-  `PAZE_CLIENT_ID` (the web client id), `PAZE_CLIENT_NAME`, `PAZE_PROFILE_ID`. Mobile token
-  endpoint (`POST /api/v1/paze/oauth/token`, CAT): `PAZE_MOBILE_LOGIN_ID` (the mobile login id,
+  `PAZE_CLIENT_ID` (the web client id), `PAZE_CLIENT_NAME`, `PAZE_PROFILE_ID`. Mobile Paze
+  token vars (used by the session routes below): `PAZE_MOBILE_LOGIN_ID` (the mobile login id,
   not the web client id), `PAZE_SIGNING_KID`, `PAZE_SIGNING_PRIVATE_KEY` (PKCS#8 PEM, line
   breaks may be `\n`), `PAZE_DEMO_API_KEY` (callers send it as `X-Demo-Api-Key`), optional
-  `PAZE_TOKEN_URL`. Without them that endpoint answers `503 not_configured`; nothing else breaks.
+  `PAZE_TOKEN_URL`. There is no endpoint that hands a Paze access token to the app: the old
+  `POST /api/v1/paze/oauth/token` was removed because the token must never reach a device. The
+  mobile apps used to fetch a token there and call Paze themselves; they now use only the session
+  routes below, so nothing calls it.
+- **Backend-mediated Paze checkout** (HC-2101; `POST /api/v1/paze/sessions`, `.../:sessionId/review`,
+  `.../:sessionId/complete`; code in `src/paze/` + `src/controllers/paze-sessions.ts`). The backend
+  mints one Paze access token per checkout at create (`/token` with `session_id`, which Paze
+  requires), keeps it AES-GCM encrypted on the session record, and reuses it for review and complete,
+  per Paze's one-token-per-transaction guidance (from the Paze team by email; recorded on HC-2101). It mints a new one only when the held token is
+  within 30 s of `expires_in` or Paze answers 401, and drops it once Paze has answered complete or the
+  session fails. It creates the Spreedly payment method from `securedPayload`, which never reaches the
+  app; complete's optional `retained: true` sets both `payment_method.retained` and
+  `provision_network_token` (the backend adds the latter itself), as the web flow's retain switch
+  does. Review strips the masked card's PAR and expiry before relaying Paze's
+  body; review and complete both return `sessionId`. Uses the mobile token vars above plus
+  `PAZE_CERTIFICATE_TOKEN`, the Spreedly `_NEW` key/secret, `PAZE_CLIENT_CONTEXT_KEY` (32 random bytes,
+  hex or base64),
+  optional `PAZE_ENVIRONMENT` (`cat` default / `uat` / `production`; also picks the default token URL)
+  and the same `PAZE_CLIENT_ID` / `PAZE_CLIENT_NAME` / `PAZE_PROFILE_ID` as the web flow. Callers send `X-Demo-Api-Key` and `X-Shopper-Session` (stands in for the shopper's
+  app session; review/complete only work for the creator). Sessions live in an in-memory map (30 min
+  TTL), so a restart loses the duplicate-complete check. Without the settings these routes answer
+  `503 {"source":"backend","message":"not_configured"}`. Unit tests: `test/api/paze-sessions.spec.ts`
+  (no `.env`, no network). Each route has a 25 s budget (under Heroku's 30 s router limit) that every
+  Paze and Spreedly call shares. Review runs under the session lock, like complete. Complete marks a
+  session FAILED only when Paze answered it (not a 429); otherwise the app can retry with the same
+  code. Spreedly errors answer 502 with `spreedlyStatusCode`. The create rate limit is per client IP.
+  On staging, callers also need the staging Basic Auth header, or they get 401.
+- **Web Paze page settings** (`GET /api/v1/paze/web-config`, `src/paze/webConfig.ts`): the page reads its
+  wallet host and client from there. It uses `PAZE_ENVIRONMENT` + `PAZE_CLIENT_ID` / `_NAME` /
+  `PAZE_PROFILE_ID` when all are set and valid, otherwise the built-in CAT client, so it never fails.
 - **The Apple Pay vars are unsuffixed too.** Required: `APPLE_PAY_MERCHANT_IDENTITY_CERT` /
   `_KEY` (PEM, line breaks may be `\n`) and `APPLE_PAY_DOMAIN_ASSOCIATION` (Apple's verification
   file, served at `/.well-known/apple-developer-merchantid-domain-association`). Without them
