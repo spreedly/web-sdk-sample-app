@@ -54,7 +54,7 @@ const paypalHeaders = (accessToken: string, idempotent = false) => ({
   ...(idempotent ? { 'PayPal-Request-Id': randomUUID() } : {}),
 });
 
-// The mobile SDKs (PayPal Mobile SDK v3) say which button the buyer tapped. Web clients don't
+// The iOS and Android SDK demo apps say which button the buyer tapped. Web clients don't
 // send funding_source. Matched after trimming, in any case; anything else counts as absent.
 type FundingSource = 'PAYPAL' | 'PAY_LATER' | 'CREDIT' | 'VENMO';
 const FUNDING_SOURCES: readonly FundingSource[] = [
@@ -203,7 +203,8 @@ export const createPPCPOrder = async (
       const experienceContext: Record<string, unknown> = {};
       // Only send a return URL when the buyer is navigated away. In a popup PayPal talks back to
       // the opener, and adding a payment_source block makes PayPal answer PAYER_ACTION_REQUIRED
-      // instead of CREATED.
+      // instead of CREATED. So a web popup gets no payment_source, but PAYPAL, PAY_LATER and CREDIT
+      // always get one, for payment_method_selected.
       const callerReturn = callerUrl(return_url);
       const callerCancel = callerUrl(cancel_url);
       if (redirect || callerReturn) {

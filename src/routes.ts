@@ -682,7 +682,8 @@ router.get('/ppcp/config', getPPCPConfig);
  *       the app's return_url and cancel_url and app_switch_context source NATIVE_APP.
  *       PAYPAL, PAY_LATER and CREDIT get payment_source.paypal with payment_method_selected
  *       (PAYPAL, PAYPAL_PAY_LATER or PAYPAL_CREDIT); PayPal then answers PAYER_ACTION_REQUIRED
- *       rather than CREATED. Every funding_source order gets a new PayPal-Request-Id.
+ *       rather than CREATED. Orders with one of these four funding_source values get a new
+ *       PayPal-Request-Id; any other value gets none.
  *     tags: [PPCP]
  *     produces:
  *       - application/json
@@ -715,8 +716,8 @@ router.get('/ppcp/config', getPPCPConfig);
  *                 For VENMO it's required: a valid absolute URL (not javascript:, data:, vbscript:
  *                 or file:), passed to PayPal as sent, with no default. Guidance, not checked by
  *                 the server: on iOS an https Universal Link on the app's verified Associated
- *                 Domain; on Android an https App Link on the app's verified host, or the
- *                 <applicationId>.paypal:// scheme.
+ *                 Domain; on Android the <applicationId>.paypal:// scheme or an https App Link on
+ *                 the app's verified host.
  *             cancel_url:
  *               type: string
  *               description: >
