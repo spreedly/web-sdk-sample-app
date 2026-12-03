@@ -267,6 +267,17 @@ function registerEvents(instance) {
     const cashtag = approved?.customerProfile?.cashtag;
     const grant = approved?.grants?.payment;
     logEvent(`cashAppApproved: ${cashtag || 'no cashtag'}`, 'success');
+    if (approved?.referenceId) {
+      logEvent(
+        `Merchant got the referenceId back on approve: "${approved.referenceId}" (from Pay Kit's approval payload, approved.referenceId)`,
+        'success'
+      );
+    } else {
+      logEvent(
+        'No referenceId on approve: the approval payload had none (approved.referenceId is undefined)',
+        'info'
+      );
+    }
     elements.resultCard.classList.remove('hidden', 'error');
     elements.resultTitle.textContent = 'Approved — press Tokenize to create the payment method';
     elements.resultCashtag.textContent = cashtag || '—';
