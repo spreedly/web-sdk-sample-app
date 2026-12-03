@@ -425,7 +425,7 @@ async function mountExpressCheckout() {
   if (mountId !== latestMountId) return;
 
   checkout = new window.SpreedlyExpressCheckout(authDetails);
-  if (typeof checkout.setCashAppCheckout !== 'function') {
+  if (typeof checkout.tokenizeCashApp !== 'function') {
     checkout.close(true);
     checkout = null;
     SpreedlyUtils.showStatus(

@@ -260,9 +260,9 @@ Pointing `redirectURL` at the checkout page itself works well: the same code han
 When Cash App sends the shopper back, it adds a `cash_request_id` query parameter to the URL.
 Pay Kit reads it on initialization to tell whether this page load continues an earlier customer
 request or starts a fresh one. If it continues one, the request is already in progress, so Pay Kit
-rejects any update to it: a new `amount` or `referenceId`, whether from `beginCheckout()`, Express
-Checkout's `setCashAppCheckout()` or a change to your cart. The SDK reports that as `cashAppError`
-with code `UPDATE_REJECTED`, and `beginCheckout()` resolves to `{ error }`.
+rejects any update to it: a new `amount` or `referenceId`, whether from `beginCheckout()` or a
+change to your cart. The SDK reports that as `cashAppError` with code `UPDATE_REJECTED`, and
+`beginCheckout()` resolves to `{ error }`.
 
 So, on a return page:
 
@@ -345,7 +345,6 @@ Pay button, then the one divider.
 
 | Method | What it does |
 |--------|----------------|
-| `setCashAppCheckout({ amount, currency?, referenceId? })` | Updates the amount before the shopper interacts. After that Pay Kit answers `UPDATE_REJECTED`; call `restartCashApp()`, then this method. The value is kept for the next `expressCheckout()` on this instance. |
 | `tokenizeCashApp(approved, paymentMethod)` | Same as [`tokenize()`](#5-tokenize). The card form's fields are not used. With no Cash App Pay instance (no `cashApp` option, or it was disabled), it resolves `{ error }` and fires `cashAppError` with `DEVELOPER_ERROR`. |
 | `restartCashApp()` | Same as `restart()`. The card form stays. |
 | `updateAuthDetails(authDetails)` | Replaces the auth details of the card form and the Cash App Pay button together. Call it after `TOKENIZATION_FAILED`, then `tokenizeCashApp()` again with the same approval. |
@@ -382,7 +381,7 @@ testing, since Pay Kit may call other Block hosts.
 | `INVALID_CHECKOUT_OPTIONS` | `amount` isn't a positive integer, `currency` isn't USD, or `referenceId` is invalid. |
 | `CUSTOMER_REQUEST_FAILED` | Pay Kit rejected the customer request, or reported the request failed. |
 | `RENDER_FAILED` | Pay Kit couldn't render into `renderTarget`. |
-| `UPDATE_REJECTED` | A later `beginCheckout()` (or `setCashAppCheckout()`) couldn't update the request: Pay Kit refused it (`update()` returned false) or threw. Pay Kit allows updates only until the shopper interacts (scans the QR code, is redirected) and never on a page reached through a redirect return (`cash_request_id` in the URL). Call `restart()`, then `beginCheckout()`. `details` carries Pay Kit's error when it threw. |
+| `UPDATE_REJECTED` | A later `beginCheckout()` couldn't update the request: Pay Kit refused it (`update()` returned false) or threw. Pay Kit allows updates only until the shopper interacts (scans the QR code, is redirected) and never on a page reached through a redirect return (`cash_request_id` in the URL). Call `restart()`, then `beginCheckout()`. `details` carries Pay Kit's error when it threw. |
 | `NOT_APPROVED` | `tokenize()` was called without the current request's `cashAppApproved` payload: before any approval, after `restart()`, or with another approval. |
 | `INVALID_PAYMENT_METHOD` | `tokenize()`'s `paymentMethod` isn't an object. |
 | `TOKENIZATION_FAILED` | Spreedly didn't create the payment method (e.g. it rejected a `payment_method` field). `details` is `{ message, status?, errors? }` from Spreedly's response. The request may have used the `nonce`: fix the fields if needed, pass new auth details to `updateAuthDetails()`, then call `tokenize()` again with the same approval. |
