@@ -42,6 +42,7 @@ function initElements() {
   elements.metadataRows = document.getElementById('cap-metadata-rows');
   elements.addMetadataBtn = document.getElementById('cap-add-metadata-btn');
   elements.paymentMethodPreview = document.getElementById('cap-payment-method-preview');
+  elements.btnLabel = document.getElementById('cap-btn-label');
   elements.btnTheme = document.getElementById('cap-btn-theme');
   elements.btnShape = document.getElementById('cap-btn-shape');
   elements.btnSize = document.getElementById('cap-btn-size');
@@ -157,12 +158,17 @@ function formatExpiry(expiresAt) {
 }
 
 function getButtonOptions() {
-  return {
+  const options = {
     shape: elements.btnShape.value,
     size: elements.btnSize.value,
     theme: elements.btnTheme.value,
     width: elements.btnWidth.value,
   };
+  // The default label is left out, so the page still renders on an SDK build that predates `label`.
+  if (elements.btnLabel.value !== 'cashAppPay') {
+    options.label = elements.btnLabel.value;
+  }
+  return options;
 }
 
 /** This page, so a mobile shopper comes back here and the approval is picked up after setup() */
