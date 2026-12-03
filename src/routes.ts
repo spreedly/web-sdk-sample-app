@@ -10,6 +10,7 @@ import {
   completeTransaction,
   createOffsitePurchase,
   getTransaction,
+  captureAfterpayTransaction,
   handleOffsiteCallback,
   createStripeAPMPurchase,
   createPurchase,
@@ -363,6 +364,32 @@ router.post('/transactions/:transactionToken/complete', completeTransaction);
  *         description: Error retrieving transaction
  */
 router.get('/transactions/:transactionToken', getTransaction);
+
+/**
+ * @swagger
+ * /api/v1/transactions/{transactionToken}/capture:
+ *   post:
+ *     description: Capture an approved Afterpay purchase (full amount). Refuses a transaction on any other gateway.
+ *     tags: [Transactions]
+ *     produces:
+ *       - application/json
+ *     parameters:
+ *       - name: transactionToken
+ *         description: Token of the Afterpay purchase
+ *         in: path
+ *         required: true
+ *         type: string
+ *     responses:
+ *       200:
+ *         description: Capture transaction returned by Spreedly
+ *       400:
+ *         description: Invalid transaction token format, or the transaction is not on the Afterpay gateway
+ *       422:
+ *         description: Spreedly declined the capture (the response carries the capture transaction)
+ *       503:
+ *         description: The Afterpay gateway token is not configured on the server
+ */
+router.post('/transactions/:transactionToken/capture', captureAfterpayTransaction);
 
 /**
  * @swagger

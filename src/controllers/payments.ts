@@ -370,6 +370,40 @@ export const getTransaction = async (req: Request, res: Response): Promise<void>
   }
 };
 
+const NOT_AFTERPAY = { error: 'Only transactions on the Afterpay gateway can be captured here' };
+
+// Capture an approved Afterpay purchase (full amount). The page sends only the transaction
+// token. The transaction is read from Core first, so this route can't capture a purchase on
+// any other gateway. Core's own status and body come back as they are: a declined capture is
+// a 422 that still carries the capture transaction.
+export const captureAfterpayTransaction = async (req: Request, res: Response): Promise<void> => {
+  const transactionToken = req.params.transactionToken;
+  if (!isSpreedlyToken(transactionToken)) {
+    res.status(400).json(INVALID_TOKEN);
+    return;
+  }
+  if (!config.afterpayGatewayToken) {
+    res.status(503).json({ error: 'Gateway token for "afterpay" is not configured on the server.' });
+    return;
+  }
+
+  try {
+    const purchase = await core.get(`/v1/transactions/${encodeURIComponent(transactionToken)}.json`);
+    if (purchase.data?.transaction?.gateway_token !== config.afterpayGatewayToken) {
+      res.status(400).json(NOT_AFTERPAY);
+      return;
+    }
+
+    const response = await core.post(
+      `/v1/transactions/${encodeURIComponent(transactionToken)}/capture.json`,
+      {}
+    );
+    res.json(response.data);
+  } catch (error) {
+    sendCoreError(error, res);
+  }
+};
+
 export const handleOffsiteCallback = async (req: Request, res: Response): Promise<void> => {
   // In a production app, you would:
   // 1. Verify the callback authenticity
