@@ -139,9 +139,14 @@ longer has. Because `tokenize()` is yours to call, you can restore the shopper's
 redirect (see [Mobile redirect](#mobile-redirect)), and use the `grantId` that Pay Kit reports
 again on the return page, then ask for the payment method.
 
+In short: approval gives you the `grantId`, and the `grantId` is all you need to carry across the
+redirect. On the return page `cashAppApproved` fires again with the same grant, and only then do
+you call `tokenize()` (or send the `grantId` to your server) with the details you restored.
+
 **You choose how the payment is made.** Cash App's own documentation has you send the grant ID
-(`grants.payment.grantId`) to your backend, which creates the payment. With Spreedly there are two
-ways to do that:
+(`grants.payment.grantId`) to your backend, which creates the payment once it has the grant. With
+Spreedly that means a merchant can either call `tokenize()` and then their backend, or call their
+backend once and have it do both. There are two ways:
 
 1. **Tokenize in the browser, then purchase.** Call `tokenize()` to create the Spreedly payment
    method from the page, then send `token` and `grantId` to your server for the purchase (step 6).
@@ -217,7 +222,9 @@ Authorization: Basic base64(environment_key:access_secret)
 }
 ```
 
-`amount` is in cents and should match the amount the shopper approved. `popup_origin_url` is the
+`amount` is in cents and should match the amount the shopper approved. Take it from your own
+order record on the server, not from the request your page sends, so a shopper can't change it
+(see [A returning page can't change the request](#a-returning-page-cant-change-the-request)). `popup_origin_url` is the
 origin of your checkout page. The grant is single-use and short-lived (`grants.payment.expiresAt`
 on `cashAppApproved`), so tokenize and charge promptly. Treat the grant ID and the approval's
 customer ID (`customerProfile.id`) like the token: send them only to your server, and don't log
@@ -266,6 +273,23 @@ So, on a return page:
 - Approval still arrives as usual. Call `tokenize()` with it and the restored shopper details.
 
 The SDK doesn't read `cash_request_id` itself; the behavior comes from Pay Kit.
+
+#### Why this matters: the shopper comes back to your page
+
+The return page is a fresh page load whose URL and `sessionStorage` the shopper can edit, so a
+value you restore from them (an amount, a `referenceId`, a cart) can't be trusted. Pay Kit's
+rule narrows this in one place: once a request is continued, it refuses to change the `amount` or
+`referenceId` of that request, and the SDK emits `cashAppError` / `UPDATE_REJECTED`. Treat that as
+a safeguard in the browser, not as your only check:
+
+- Pay Kit's rejection happens in the shopper's browser. It doesn't stop anyone from sending your
+  server a different amount.
+- Your server should price the order itself (from the cart or order it holds for this shopper) and
+  charge that amount, not an `amount` or `referenceId` sent by the page. Compare it with the
+  `referenceId` on `cashAppApproved` if you set one.
+- Don't put the amount in the `redirectURL` or in anything else the shopper can edit on return.
+- Handle `UPDATE_REJECTED` in your `cashAppError` handler: show the shopper the original total,
+  or call `restart()` and `beginCheckout()` to start a new request.
 
 ## Cash App Pay inside Express Checkout
 

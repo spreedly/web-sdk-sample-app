@@ -42,7 +42,9 @@ Later calls: update the amount / `referenceId` of the current request. Resolves 
 `{ error }`. Pay Kit allows an update only until the shopper interacts, and never on a page
 reached through a mobile redirect return (Cash App adds `cash_request_id` to the URL). Otherwise
 `cashAppError` fires with `UPDATE_REJECTED` and the call resolves `{ error }`; call `restart()` to
-start a new request. See [Mobile redirect](./INTEGRATION_GUIDE.md#mobile-redirect).
+start a new request. This is a browser-side safeguard only: your server must still price the order
+itself. See [Mobile redirect](./INTEGRATION_GUIDE.md#mobile-redirect) and
+[A returning page can't change the request](./INTEGRATION_GUIDE.md#a-returning-page-cant-change-the-request).
 
 | Option | Type | Required | Description |
 |--------|------|----------|-------------|
@@ -69,8 +71,11 @@ another is still running resolves `{ error }` without a request or an event. The
 to Spreedly.
 
 `tokenize()` is separate from approval because a mobile redirect reloads your page and loses the
-shopper's form data: you restore it and tokenize after the return. You can also skip it and send
-the `grantId` to your server, which creates the payment method and runs the purchase. See
+shopper's form data: you restore it and, once `cashAppApproved` fires again on the return page with
+the same `grantId`, tokenize. As Cash App's documentation has you send the grant to your backend,
+you can either call `tokenize()` and then your server for the purchase, or skip it and send the
+`grantId` to your server, which creates the payment method and runs the purchase in one call. Take
+the purchase amount from your own order record, not from the page. See
 [Why `tokenize()` is a separate call](./INTEGRATION_GUIDE.md#why-tokenize-is-a-separate-call).
 
 ```javascript
