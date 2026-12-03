@@ -6,7 +6,8 @@ export const MONOREPO_URLS = {
     PURCHASE_3DS: "/purchase-with-3ds/index.html",
     Payment_Methods: "/v1/payment_methods",
     PPCP: "/ppcp/index.html",
-    APPLE_PAY_LOCAL_SDK: "/apple-pay-local-sdk/index.html",
+    APPLE_PAY: "/apple-pay/index.html",
+    APPLE_PAY_CHECKOUT: "/apple-pay/checkout.html",
     GOOGLE_PAY: "/google-pay/index.html",
   } as const;
 

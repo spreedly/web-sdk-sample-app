@@ -37,10 +37,10 @@ Both options provide the same security guarantees — card data never touches yo
 
 ### Latest version
 
-The latest released version is `1.11.0`, released on 25th Nov'26, available at:
+The latest released version is `1.13.0`, released on 2nd Dec'26, available at:
 
-- Hosted Fields: [`https://core.spreedly.com/checkout/sdk/1.11.0/index.js`](https://core.spreedly.com/checkout/sdk/1.11.0/index.js)
-- Express Checkout: [`https://core.spreedly.com/checkout/elements/1.11.0/express-checkout.js`](https://core.spreedly.com/checkout/elements/1.11.0/express-checkout.js)
+- Hosted Fields: [`https://core.spreedly.com/checkout/sdk/1.13.0/index.js`](https://core.spreedly.com/checkout/sdk/1.13.0/index.js)
+- Express Checkout: [`https://core.spreedly.com/checkout/elements/1.13.0/express-checkout.js`](https://core.spreedly.com/checkout/elements/1.13.0/express-checkout.js)
 
 
 
@@ -51,6 +51,7 @@ Previous production releases of the SDK:
 
 | Version | Packages                                                                                                                                                               | Release Date   | Notes |
 | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ----- |
+| `1.11.0` | Hosted Fields (`https://core.spreedly.com/checkout/sdk/1.11.0/index.js`) and Express Checkout (`https://core.spreedly.com/checkout/elements/1.11.0/express-checkout.js`) | November 25, 2026 | —     |
 | `1.9.0` | Hosted Fields (`https://core.spreedly.com/checkout/sdk/1.9.0/index.js`) and Express Checkout (`https://core.spreedly.com/checkout/elements/1.9.0/express-checkout.js`) | November 3, 2026 | —     |
 | `1.8.0` | Hosted Fields (`https://core.spreedly.com/checkout/sdk/1.8.0/index.js`) and Express Checkout (`https://core.spreedly.com/checkout/elements/1.8.0/express-checkout.js`) | September 28, 2026 | —     |
 | `1.7.0` | Hosted Fields (`https://core.spreedly.com/checkout/sdk/1.7.0/index.js`) and Express Checkout (`https://core.spreedly.com/checkout/elements/1.7.0/express-checkout.js`) | September 17, 2026 | —     |
@@ -98,7 +99,7 @@ Replace `{version}` with:
 
 | Channel            | Description                                 | Example |
 | ------------------ | ------------------------------------------- | ------- |
-| A specific version | Pinned release (recommended for production) | `1.11.0` |
+| A specific version | Pinned release (recommended for production) | `1.13.0` |
 | `rc`               | Latest release candidate                    | `rc`    |
 
 
@@ -329,6 +330,7 @@ When integrating the SDK into your production application:
 | [Google Pay Integration Guide](./docs/google-pay/INTEGRATION_GUIDE.md) | `SpreedlyGooglePay` setup, events, shipping/offers/enrollments, backend purchase and 3DS |
 | [Google Pay API Reference](./docs/google-pay/API_REFERENCE.md)   | `SpreedlyGooglePay` config, methods, events and error codes     |
 | [Google Pay Demo Guide](./docs/google-pay/DEMO_GUIDE.md)         | The `/google-pay` demo page, local run and synthetic e2e stub   |
+| [Mobile WebViews Guide](./docs/webview/INTEGRATION_GUIDE.md)     | Running the checkout in an app WebView: support position, Google Pay and 3DS2 hints |
 | [Testing Guide](./docs/testing/TESTING_GUIDE.md)                 | Test card numbers and how to verify each flow                   |
 | [Troubleshooting Guide](./docs/testing/TROUBLESHOOTING_GUIDE.md) | SDK loading, auth, CSP, tokenization and 3DS issues             |
 

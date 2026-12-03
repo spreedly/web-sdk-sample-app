@@ -5,6 +5,34 @@ All notable changes to the Spreedly Web SDK will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.13.0] - 2026-12-02
+
+### Added
+
+- **Apple Pay**: new standalone `SpreedlyApplePay` class, exposed as `window.SpreedlyApplePay` by both the Hosted Fields and Express Checkout bundles, which also re-export its types. You load Apple's `apple-pay-sdk.js` and run two server endpoints: one that requests Apple's merchant session, and one that signs Spreedly auth details. The SDK then handles the rest:
+  - `mount()` checks that Apple's script loaded, the page is HTTPS, `ApplePaySession.canMakePayments()` is true and the browser supports an Apple Pay JS version the config needs, then draws Apple's own `<apple-pay-button>`. Otherwise `applePayUnavailable` fires with the reason.
+  - The tap opens Apple's sheet at once. The SDK calls your `onValidateMerchant` for the merchant session, then, after the shopper approves, your `getAuthDetails` for fresh signed auth, and creates the payment method with `POST payment_methods.json`. A failed approval keeps the sheet open so the shopper can try again.
+  - `applePayTokenGenerated` carries the Spreedly payment method token, card type, last four digits, Apple's payment summary and, for a recurring request, whether Apple issued a merchant token.
+  - Optional `processPayment` lets you charge while the sheet is open, so the sheet shows your real result; a decline keeps the sheet open, and `applePaySheetClosedEarly` reports a charge that outlasts Apple's 30 s.
+  - Config covers `supportedNetworks` (twelve Apple networks that are Spreedly card brands by default), `merchantCapabilities`, `supportedCountries`, required and prefilled billing and shipping contacts, `shippingType`, `recurringPaymentRequest`, the button's type, style, locale and size, `testCardNumber`, `metadata`, and an opt-in `checkPaymentCredentialStatus` that asks Apple whether Wallet holds a usable card. Config is validated when the object is constructed.
+  - Payment methods are created cached; retain them from your server.
+- **Express Checkout**: an `applePay` option for `expressCheckout()` draws Apple's button in the wallet row above the card form, in embedded and dialog mode, with `setApplePayTotal()` to keep the amount current. Apple Pay events arrive on the Express Checkout instance, and `iframe.loaded` telemetry carries `apple_pay_enabled`.
+- Telemetry: eight `apple_pay.*` events (see `docs/monitoring/TELEMETRY_EVENTS_REFERENCE.md`).
+- Docs: `docs/apple-pay/` (integration guide, API reference, architecture).
+
+### Changed
+
+- **Express Checkout card form accessibility**: each field's label, `aria-invalid` and `aria-required` now sit on the input instead of MUI's wrapper `<div>`. Each error is linked to its input with `aria-describedby`, and after a failed submit a polite live region (`role="status"`) says which fields need fixing. The submit button is at least 44px tall, and the card number, CVV and expiry fields set `inputMode="numeric"`. The form looks the same; update any tests that select these attributes on the wrapper.
+- Hosted Fields `index.js` is about 29 KB larger with Apple Pay.
+
+### Fixed
+
+- **SBOM**: `sbom.json` for Hosted Fields and Express Checkout now lists the production dependencies bundled into each package, with the versions in `package-lock.json`. Releases 1.4.1 to 1.11.0 published SBOMs with no components. The build now fails if an SBOM is empty or misses a dependency. `sbom.xml`, which was JSON rather than CycloneDX XML, is no longer published (HC-2109).
+
+### Documentation
+
+- **Mobile WebViews** (HC-2110): new `docs/webview/INTEGRATION_GUIDE.md` on running the checkout inside an iOS `WKWebView`, Android `WebView` or hybrid shell. It states that WebViews are not tested or certified, recommends the native SDKs for apps, and gives short hints for the card form, Google Pay (links to Google's WebView guides) and 3DS2 (third-party cookies, iframe navigation, 3DS1 return URL). The Google Pay, 3DS and tokenization guides link to it.
+
 ## [1.11.0] - 2026-11-25
 
 ### Added

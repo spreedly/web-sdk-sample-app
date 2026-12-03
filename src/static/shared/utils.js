@@ -393,14 +393,16 @@ function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, c => HTML_ESCAPE_MAP[c]);
 }
 
+// A page can replace the wording with data-banner-label and data-banner-text on <body>.
 function showTestCardsBanner() {
   if (document.querySelector('.test-cards-banner')) return;
   const banner = document.createElement('div');
   banner.className = 'test-cards-banner';
   banner.setAttribute('role', 'note');
+  const { bannerLabel, bannerText } = document.body.dataset;
   const label = document.createElement('strong');
-  label.textContent = 'Test cards only.';
-  banner.append(label, ' Do not enter a real card number on this page.');
+  label.textContent = bannerLabel || 'Test cards only.';
+  banner.append(label, ` ${bannerText || 'Do not enter a real card number on this page.'}`);
   document.body.prepend(banner);
 }
 
