@@ -64,7 +64,7 @@ const cashApp = await SpreedlyCashAppPay.load({
   redirectURL: 'https://shop.example/checkout', // where mobile shoppers return
   renderTarget: '#cash-app-pay',
   environment: 'sandbox',
-  button: { shape: 'semiround', width: 'full' }, // optional
+  button: { label: 'checkout', shape: 'semiround', width: 'full' }, // optional
 });
 
 cashApp.on('cashAppReady', () => {});

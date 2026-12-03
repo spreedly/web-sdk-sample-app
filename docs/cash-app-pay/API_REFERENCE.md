@@ -155,14 +155,15 @@ Supply `merchantId` or `brandId`. `load()` rejects if neither is set. When both 
 
 | Field | Values |
 |-------|------------------------|
+| `label` | `cashAppPay` (default), `cashApp`, `pay`, `buy`, `cashOut`, `checkout`, `continue`, `connect` |
 | `shape` | `round`, `semiround` |
 | `size` | `medium`, `small` |
 | `theme` | `dark`, `light` |
 | `width` | `static`, `full` |
 
-`load()` rejects any other key or value. Block's Pay Kit docs also describe the themes
-`monochromeDark`, `monochromeLight` and `green` and a `label` option, but the Pay Kit script Block serves
-(`v1/pay.js` 1.0.33) rejects those themes and ignores `label`, so the SDK doesn't accept them yet.
+`label` sets the button text: `cashAppPay` is "Cash App Pay", `cashApp` is "Cash App", `pay` is "Pay with Cash App", `buy` is "Buy with Cash App", `cashOut` is "Cash out with Cash App", `checkout` is "Checkout with Cash App", `continue` is "Continue with Cash App" and `connect` is "Connect to Cash App".
+
+`load()` rejects any other key or value. Block's Pay Kit also accepts the themes `monochromeDark`, `monochromeLight` and `green`; the SDK doesn't expose them yet.
 
 ## Express Checkout
 
