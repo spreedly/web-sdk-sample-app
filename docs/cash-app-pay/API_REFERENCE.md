@@ -213,7 +213,6 @@ Pay Kit's `CUSTOMER_REQUEST_APPROVED` data, passed on unmodified. Pass the whole
 |-------|------|-------------|
 | `grants.payment.grantId` | `string` | The single-use Cash App payment grant. Also in `cashAppTokenGenerated`. |
 | `grants.payment.expiresAt` | `Date \| string` | When the payment grant expires. |
-| `grants.onFile` | `{ grantId: string, expiresAt?: Date \| string }`, optional | An on-file grant, if Pay Kit returns one. |
 | `customerProfile.cashtag` | `string?` | The shopper's $Cashtag. |
 | `customerProfile.id` | `string?` | The shopper's Cash App customer ID. |
 | `referenceId` | `string?` | The request's `referenceId`. |
