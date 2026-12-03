@@ -715,9 +715,8 @@ router.get('/ppcp/config', getPPCPConfig);
  *                 For VENMO it's required: a valid absolute URL (not javascript:, data:, vbscript:
  *                 or file:), passed to PayPal as sent, with no default. Guidance, not checked by
  *                 the server: on iOS an https Universal Link on the app's verified Associated
- *                 Domain; on Android an https App Link under the same host and path prefix as the
- *                 app's verified App Link. PayPal documents no custom-scheme fallback for Venmo on
- *                 Android, so don't use <applicationId>.paypal:// here.
+ *                 Domain; on Android an https App Link on the app's verified host, or the
+ *                 <applicationId>.paypal:// scheme.
  *             cancel_url:
  *               type: string
  *               description: >
