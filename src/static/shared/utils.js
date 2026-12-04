@@ -208,6 +208,29 @@ async function createPazePaymentMethod({
   }
 }
 
+// Purchases on the server's Afterpay gateway with the token and grant from cashAppTokenGenerated.
+async function createCashAppPayPurchase({
+  paymentMethodToken,
+  grantId,
+  amount,
+  currencyCode = 'USD',
+  orderId,
+}) {
+  try {
+    const response = await axios.post(`${API_BASE_URL}/cash-app-pay-purchase`, {
+      amount,
+      currency_code: currencyCode,
+      grant_id: grantId,
+      ...(orderId ? { order_id: orderId } : {}),
+      payment_method_token: paymentMethodToken,
+    });
+    return response.data;
+  } catch (error) {
+    console.error('Error creating Cash App Pay purchase:', error.response?.data || error);
+    throw error.response?.data || error;
+  }
+}
+
 // UI Helpers
 function showStatus(elementId, message, type = 'info') {
   const statusEl = document.getElementById(elementId);
@@ -423,6 +446,9 @@ window.SpreedlyUtils = {
   createPurchase,
   createPurchaseWith3DS,
   createPazePaymentMethod,
+
+  // Cash App Pay
+  createCashAppPayPurchase,
 
   // Stripe Radar
   createStripeRadarPurchase,

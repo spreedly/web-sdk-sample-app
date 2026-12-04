@@ -26,6 +26,7 @@ import {
   pazeSessionStepRateLimit,
   reviewPazeSession,
 } from './controllers/paze-sessions';
+import { createCashAppPayPurchase, getCashAppPayConfig } from './controllers/cash-app-pay';
 import {
   applePayValidateRateLimit,
   createApplePayPurchase,
@@ -1427,5 +1428,58 @@ router.get('/paze/web-config', getPazeWebConfig);
  *         description: Invalid token, amount (missing, not whole cents, or over 1500) or currency
  */
 router.post('/apple-pay/purchase', createApplePayPurchase);
+
+/**
+ * @swagger
+ * /api/v1/cash-app-pay/config:
+ *   get:
+ *     description: Cash App Pay settings the demo page needs (the Pay Kit client ID and merchant ID, from CASH_APP_CLIENT_ID_NEW and CASH_APP_MERCHANT_ID_NEW). Not secret.
+ *     tags: [Cash App Pay]
+ *     produces:
+ *       - application/json
+ *     responses:
+ *       200:
+ *         description: '{"clientId": string | null, "merchantId": string | null, "configured": boolean}'
+ */
+router.get('/cash-app-pay/config', getCashAppPayConfig);
+
+/**
+ * @swagger
+ * /api/v1/cash-app-pay-purchase:
+ *   post:
+ *     description: Purchase with a Cash App Pay payment method token on the Afterpay gateway (AFTERPAY_GATEWAY_TOKEN_NEW). Sends the Cash App grant as gateway_specific_fields.afterpay.grant_id and PUBLIC_APP_ORIGIN as popup_origin_url.
+ *     tags: [Cash App Pay]
+ *     produces:
+ *       - application/json
+ *     parameters:
+ *       - in: body
+ *         name: body
+ *         required: true
+ *         schema:
+ *           type: object
+ *           properties:
+ *             payment_method_token:
+ *               type: string
+ *             grant_id:
+ *               type: string
+ *               description: grantId from the SDK's cashAppTokenGenerated event (GRG_…)
+ *             amount:
+ *               type: integer
+ *               description: Amount in cents
+ *             currency_code:
+ *               type: string
+ *               description: USD only
+ *             order_id:
+ *               type: string
+ *               description: Optional, at most 255 characters
+ *     responses:
+ *       200:
+ *         description: '{"success": boolean, "transaction": Spreedly transaction}'
+ *       422:
+ *         description: Missing token or grant ID, invalid amount or order ID, or non-USD currency
+ *       503:
+ *         description: AFTERPAY_GATEWAY_TOKEN_NEW is not set ({"error":"not_configured"})
+ */
+router.post('/cash-app-pay-purchase', createCashAppPayPurchase);
 
 export default router;
