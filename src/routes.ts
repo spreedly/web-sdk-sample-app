@@ -10,6 +10,7 @@ import {
   completeTransaction,
   createOffsitePurchase,
   getTransaction,
+  captureAfterpayTransaction,
   handleOffsiteCallback,
   createStripeAPMPurchase,
   createPurchase,
@@ -252,7 +253,7 @@ router.post('/create-purchase-with-3ds', createPurchaseWith3DS);
  *               type: string
  *             gateway:
  *               type: string
- *               description: Gateway to use (spreedly, paypal, ebanx, stripe, braintree). Defaults to spreedly.
+ *               description: Gateway to use (spreedly, paypal, ebanx, afterpay, stripe, braintree). Defaults to spreedly.
  *     responses:
  *       200:
  *         description: Purchase processed successfully
@@ -374,6 +375,32 @@ router.get('/transactions/:transactionToken', getTransaction);
 
 /**
  * @swagger
+ * /api/v1/transactions/{transactionToken}/capture:
+ *   post:
+ *     description: Capture an approved Afterpay purchase (full amount). Refuses a transaction on any other gateway.
+ *     tags: [Transactions]
+ *     produces:
+ *       - application/json
+ *     parameters:
+ *       - name: transactionToken
+ *         description: Token of the Afterpay purchase
+ *         in: path
+ *         required: true
+ *         type: string
+ *     responses:
+ *       200:
+ *         description: Capture transaction returned by Spreedly
+ *       400:
+ *         description: Invalid transaction token format, or the transaction is not on the Afterpay gateway
+ *       422:
+ *         description: Spreedly declined the capture (the response carries the capture transaction)
+ *       503:
+ *         description: The Afterpay gateway token is not configured on the server
+ */
+router.post('/transactions/:transactionToken/capture', captureAfterpayTransaction);
+
+/**
+ * @swagger
  * /api/v1/offsite-purchase:
  *   post:
  *     description: Create an offsite purchase that redirects customer to payment provider
@@ -395,7 +422,7 @@ router.get('/transactions/:transactionToken', getTransaction);
  *           properties:
  *             gateway:
  *               type: string
- *               description: Gateway to use (spreedly, paypal, ebanx, stripe, braintree). Defaults to spreedly.
+ *               description: Gateway to use (spreedly, paypal, ebanx, afterpay, stripe, braintree). Defaults to spreedly.
  *             payment_method_token:
  *               type: string
  *               description: Token of the offsite payment method
@@ -495,7 +522,7 @@ router.post('/stripe-apm-purchase', createStripeAPMPurchase);
  * @swagger
  * /api/v1/create-purchase:
  *   post:
- *     description: Create a purchase transaction. Supports multiple gateways (spreedly, paypal, ebanx, stripe).
+ *     description: Create a purchase transaction. Supports multiple gateways (spreedly, paypal, ebanx, afterpay, stripe).
  *     tags: [Transactions]
  *     produces:
  *       - application/json
@@ -509,7 +536,7 @@ router.post('/stripe-apm-purchase', createStripeAPMPurchase);
  *           properties:
  *             gateway:
  *               type: string
- *               description: Gateway to use (spreedly, paypal, ebanx, stripe)
+ *               description: Gateway to use (spreedly, paypal, ebanx, afterpay, stripe)
  *             transaction:
  *               type: object
  *               properties:
