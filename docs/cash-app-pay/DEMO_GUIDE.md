@@ -11,12 +11,13 @@ Afterpay gateway.
 ## What the page does
 
 1. Loads `https://sandbox.kit.cash.app/v1/pay.js`, then the selected SDK bundle.
-2. Uses the sandbox Client ID (`CAS-CI_AFTERPAY`) and, as the payment scope, the Cash App Merchant
-   ID (`MMI_…`) that the Afterpay gateway's sandbox account maps to, both inlined in the page. The
-   scope must contain that merchant, or the purchase fails with `PAYMENT_INVALID_SCOPE_MISMATCH`;
-   for a gateway on another Afterpay account, pass its merchant with `?cashAppScope=MMI_…`. It
-   fetches
-   fresh auth params from `GET /api/v1/auth/params`.
+2. Gets the Pay Kit Client ID and the payment scope (the Cash App Merchant ID, `MMI_…`) from
+   `GET /api/v1/cash-app-pay/config`, which reads `CASH_APP_CLIENT_ID_NEW` and
+   `CASH_APP_MERCHANT_ID_NEW`. The scope must contain the merchant that the Afterpay gateway's
+   account maps to, or the purchase fails with `PAYMENT_INVALID_SCOPE_MISMATCH`; for a gateway on
+   another Afterpay account, pass its merchant with `?cashAppScope=MMI_…`. If either variable is
+   missing the page shows an error and doesn't start Pay Kit. It fetches fresh auth params from
+   `GET /api/v1/auth/params`.
 3. Gets an instance from `await SpreedlyCashAppPay.load(config)` (on the Hosted Fields bundle this
    downloads the SDK's `cashAppPay.js` chunk) with `redirectURL` set to this page, registers the
    event handlers, then calls `setup()` and `beginCheckout({ amount })` once, with the cart's total.
@@ -70,7 +71,8 @@ Every SDK event is written to the event log.
 2. `API_BASE_URL` in `shared/utils.js` points at Heroku. To use your local server's routes,
    point it at `http://localhost:3000/api/v1` temporarily. Don't commit that either.
 3. Set `AFTERPAY_GATEWAY_TOKEN_NEW` in `.env` to an Afterpay gateway in the same Spreedly
-   environment as `SPREEDLY_ENVIRONMENT_KEY_NEW`.
+   environment as `SPREEDLY_ENVIRONMENT_KEY_NEW`. Also set `CASH_APP_CLIENT_ID_NEW` and
+   `CASH_APP_MERCHANT_ID_NEW` (the sandbox Client ID and the Cash App merchant the gateway maps to).
 4. `npm run dev`, open `http://localhost:3000/cash-app-pay/index.html?sdk=hosted-fields` (or
    `?sdk=express-checkout`), add a product and press **Proceed**.
 

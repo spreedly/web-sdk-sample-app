@@ -6,6 +6,16 @@ import { core, isSpreedlyToken, sendCoreError } from '../coreClient';
 const GRANT_ID_PATTERN = /^GRG_[A-Za-z0-9_:-]{1,1020}$/;
 const MAX_ORDER_ID_LENGTH = 255;
 
+export const getCashAppPayConfig = (_req: Request, res: Response): void => {
+  const clientId = config.cashAppClientId || null;
+  const merchantId = config.cashAppMerchantId || null;
+  res.set('Cache-Control', 'no-store').json({
+    clientId,
+    merchantId,
+    configured: Boolean(clientId && merchantId),
+  });
+};
+
 // POST /api/v1/cash-app-pay-purchase
 // body: { payment_method_token, grant_id, amount (cents), currency_code?, order_id? }
 // Purchases on the Afterpay gateway with the token and grant the SDK's cashAppTokenGenerated gave

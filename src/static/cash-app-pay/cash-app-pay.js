@@ -19,11 +19,12 @@ const EC_CONTAINER_ID = 'cap-express-checkout-container';
 const EC_DIALOG_ID = 'cap-ec-dialog';
 const EC_DIALOG_CONTAINER_ID = 'cap-ec-dialog-container';
 
-// Sandbox Cash App Pay identifiers. The payment scope must contain the Cash App merchant that the
-// Afterpay gateway's account maps to, or the purchase fails with PAYMENT_INVALID_SCOPE_MISMATCH.
-// This is the merchant Afterpay's own Cash App request uses for AFTERPAY_GATEWAY_TOKEN_NEW's account.
-const CASH_APP_CLIENT_ID = 'CAS-CI_AFTERPAY';
-const CASH_APP_MERCHANT_ID = 'MMI_9n4inqf7blklgqhktm6oqvuw8';
+// Pay Kit clientId and payment scope, from GET /api/v1/cash-app-pay/config (set in the server's
+// CASH_APP_CLIENT_ID_NEW / CASH_APP_MERCHANT_ID_NEW). The scope must contain the Cash App merchant
+// that the Afterpay gateway's account maps to, or the purchase fails with
+// PAYMENT_INVALID_SCOPE_MISMATCH.
+let cashAppClientId = null;
+let cashAppMerchantId = null;
 
 let cashAppInstance = null;
 let checkout = null;
@@ -356,14 +357,14 @@ function initPlacement() {
 
 function expressCheckoutOptions() {
   const scopeId =
-    new URLSearchParams(window.location.search).get('cashAppScope') || CASH_APP_MERCHANT_ID;
+    new URLSearchParams(window.location.search).get('cashAppScope') || cashAppMerchantId;
   return {
     parentContainerId: ecDisplay() === 'dialog' ? EC_DIALOG_CONTAINER_ID : EC_CONTAINER_ID,
     uiConfig: { textConfig: { title: 'Payment details', submitBtnText: payButtonText() } },
     cashApp: {
       amount: getAmountCents(),
       button: getButtonOptions(),
-      clientId: CASH_APP_CLIENT_ID,
+      clientId: cashAppClientId,
       currency: 'USD',
       environment: 'sandbox',
       merchantId: scopeId,
@@ -493,7 +494,7 @@ async function mountCashAppPay() {
 
   // ?cashAppScope=MMI_…|BRAND_… replaces the scope, for a gateway on another Afterpay account.
   const scopeId =
-    new URLSearchParams(window.location.search).get('cashAppScope') || CASH_APP_MERCHANT_ID;
+    new URLSearchParams(window.location.search).get('cashAppScope') || cashAppMerchantId;
 
   let instance;
   try {
@@ -501,7 +502,7 @@ async function mountCashAppPay() {
       authDetails,
       merchantId: scopeId,
       button: getButtonOptions(),
-      clientId: CASH_APP_CLIENT_ID,
+      clientId: cashAppClientId,
       environment: 'sandbox',
       redirectURL: getRedirectURL(),
       referenceId: getReferenceId(),
@@ -658,7 +659,15 @@ function wireControls() {
   });
 }
 
-function init() {
+/** Pay Kit's clientId and the default payment scope, from the server */
+async function loadCashAppConfig() {
+  const { data } = await axios.get(`${SpreedlyUtils.API_BASE_URL}/cash-app-pay/config`);
+  cashAppClientId = data.clientId;
+  cashAppMerchantId = data.merchantId;
+  return data.configured;
+}
+
+async function init() {
   initElements();
   wireProductLinks();
 
@@ -666,6 +675,20 @@ function init() {
   if (!applyCartFromProductPage()) {
     elements.loadingState.classList.add('hidden');
     elements.emptyCart.classList.remove('hidden');
+    return;
+  }
+
+  let configured;
+  try {
+    configured = await loadCashAppConfig();
+  } catch (error) {
+    showFatalError('Could not load the Cash App Pay settings from the server.');
+    return;
+  }
+  if (!configured) {
+    showFatalError(
+      'This server has no Cash App Pay settings. Set CASH_APP_CLIENT_ID_NEW and CASH_APP_MERCHANT_ID_NEW.'
+    );
     return;
   }
 

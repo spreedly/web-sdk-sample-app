@@ -84,7 +84,8 @@ Do not reintroduce `POST /api/v1/payment_methods` as a forwarder to
 - **Env vars: config reads ONLY the `_NEW`-suffixed names** (`PRIVATE_KEY_NEW`,
   `CERTIFICATE_TOKEN_NEW`, `SPREEDLY_ENVIRONMENT_KEY_NEW`, `SPREEDLY_ACCESS_SECRET_NEW`,
   `SPREEDLY_GATEWAY_TOKEN_NEW`, `SPREEDLY_SCA_PROVIDER_KEY_NEW`,
-  `{STRIPE,PAYPAL,EBANX,BRAINTREE,AFTERPAY}_GATEWAY_TOKEN_NEW`, plus `PORT`/`SPREEDLY_URL`).
+  `{STRIPE,PAYPAL,EBANX,BRAINTREE,AFTERPAY}_GATEWAY_TOKEN_NEW`, `CASH_APP_CLIENT_ID_NEW` /
+ `CASH_APP_MERCHANT_ID_NEW` (served by `GET /api/v1/cash-app-pay/config`), plus `PORT`/`SPREEDLY_URL`).
   Unsuffixed legacy vars in `.env` are dead. README's setup section doesn't mention
   `.env` at all — the server won't work without it.
 - **Exception: the Paze vars are unsuffixed.** Web checkout: `PAZE_CERTIFICATE_TOKEN`,

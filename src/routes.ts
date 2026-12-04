@@ -26,7 +26,7 @@ import {
   pazeSessionStepRateLimit,
   reviewPazeSession,
 } from './controllers/paze-sessions';
-import { createCashAppPayPurchase } from './controllers/cash-app-pay';
+import { createCashAppPayPurchase, getCashAppPayConfig } from './controllers/cash-app-pay';
 import {
   applePayValidateRateLimit,
   createApplePayPurchase,
@@ -1428,6 +1428,20 @@ router.get('/paze/web-config', getPazeWebConfig);
  *         description: Invalid token, amount (missing, not whole cents, or over 1500) or currency
  */
 router.post('/apple-pay/purchase', createApplePayPurchase);
+
+/**
+ * @swagger
+ * /api/v1/cash-app-pay/config:
+ *   get:
+ *     description: Cash App Pay settings the demo page needs (the Pay Kit client ID and merchant ID, from CASH_APP_CLIENT_ID_NEW and CASH_APP_MERCHANT_ID_NEW). Not secret.
+ *     tags: [Cash App Pay]
+ *     produces:
+ *       - application/json
+ *     responses:
+ *       200:
+ *         description: '{"clientId": string | null, "merchantId": string | null, "configured": boolean}'
+ */
+router.get('/cash-app-pay/config', getCashAppPayConfig);
 
 /**
  * @swagger
