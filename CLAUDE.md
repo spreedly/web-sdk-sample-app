@@ -102,6 +102,11 @@ Do not reintroduce `POST /api/v1/payment_methods` as a forwarder to
   Apple; defaults to the `PUBLIC_APP_ORIGIN` hostname), `APPLE_PAY_ENVIRONMENT` (default `sandbox`; set `production` for Apple's production
   validation host). `GET /api/v1/apple-pay/config` returns the merchant ID and that environment;
   the demo turns on Apple's sandbox mode only when it's `sandbox`.
+- **The mobile app-link files come from the iOS and Android SDK teams.**
+  `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json`
+  (`src/controllers/well-known.ts`) let the SDK demo apps open from the PayPal return link. Don't
+  edit them without telling those teams: a wrong app ID or path silently stops the app opening.
+  Both stay outside the staging login (`OPEN_PATHS` in `basicAuthMiddleware.ts`).
 
 ## Flows (landing page `src/static/index.html`; `?sdk=hosted-fields|express-checkout` threads through URLs)
 
