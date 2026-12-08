@@ -10,8 +10,8 @@ grant ID through your Afterpay gateway.
 ## What you'll need
 
 - **Cash App Pay partner onboarding** — a Client ID (`CAS-CI_…` sandbox, `CA-CI_…` production)
-  and either a Merchant ID or a Brand ID (`BRAND_…`). Pay Kit uses one of them as the payment
-  scope. When both are set, the Merchant ID is used.
+  and the scope ID for the payment: your Merchant ID, or a Brand ID (`BRAND_…`). You pass it as
+  `scopeId`.
 - **Spreedly auth details** (`environment_key`, `certificate_token`, `nonce`, `signature`,
   `timestamp`), signed on your server, the same as for Hosted Fields or Express Checkout.
 - The **shopper's details** for the payment method (email, name, address, …), which you pass to
@@ -63,7 +63,7 @@ with the code already inside `express-checkout.js`.
 const cashApp = await SpreedlyCashAppPay.load({
   authDetails,                       // from your server
   clientId: 'CAS-CI_YOUR_CLIENT_ID',
-  merchantId: 'YOUR_CASH_APP_MERCHANT_ID', // or brandId: 'BRAND_…'
+  scopeId: 'YOUR_CASH_APP_MERCHANT_ID', // Cash App merchant ID or brand ID (BRAND_…)
   redirectURL: 'https://shop.example/checkout', // where mobile shoppers return
   renderTarget: '#cash-app-pay',
   environment: 'sandbox',
@@ -328,7 +328,7 @@ checkout.expressCheckout({
   uiConfig: { textConfig: { title: 'Payment details', submitBtnText: 'Pay $42.00' } },
   cashApp: {
     clientId: 'CAS-CI_YOUR_CLIENT_ID',
-    merchantId: 'YOUR_CASH_APP_MERCHANT_ID',
+    scopeId: 'YOUR_CASH_APP_MERCHANT_ID',
     redirectURL: 'https://shop.example/checkout',
     amount: 4200, // cents
     currency: 'USD',

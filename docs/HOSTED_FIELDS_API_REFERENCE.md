@@ -3627,12 +3627,6 @@ Amount in the lowest currency unit (cents).
 
 ***
 
-### brandId?
-
-> `optional` **brandId?**: `string`
-
-***
-
 ### button?
 
 > `optional` **button?**: [`CashAppPayButtonOptions`](#cashapppaybuttonoptions)
@@ -3651,12 +3645,6 @@ Amount in the lowest currency unit (cents).
 
 ***
 
-### merchantId?
-
-> `optional` **merchantId?**: `string`
-
-***
-
 ### redirectURL
 
 > **redirectURL**: `string`
@@ -3672,6 +3660,12 @@ Amount in the lowest currency unit (cents).
 ### renderTarget
 
 > **renderTarget**: `string` \| `HTMLElement`
+
+***
+
+### scopeId
+
+> **scopeId**: `string`
 
 ### CashAppPayEnvironment
 

@@ -178,7 +178,7 @@ Configuration for the checkout form. Optional; if omitted the previously configu
   - `uiConfig` {Partial<UIConfig>} - Overrides for the form UI (e.g. `styles`, `textConfig`, `cardPaymentFormFields`, `twoDigitExpiry`, `showSaveCardCheckbox`). Optional; merged over this instance's current form config, which starts as `DEFAULT_UI_CONFIG`: values you leave out keep their current value, including ones set by an earlier `expressCheckout()` call or by `updateTextElement`, `addField` and the other form-config methods.
   - `applePay` {ExpressCheckoutApplePayConfig} - Shows Apple Pay above the form. The `SpreedlyApplePay` config without `environmentKey` (taken from this instance), **including `getAuthDetails`**: Apple Pay can't reuse this instance's auth, because Spreedly accepts each nonce once. `button.width` defaults to `'100%'`. Optional; when omitted no wallet row is drawn.
   - `googlePay` {ExpressCheckoutGooglePayConfig} - Shows Google Pay above the form. The `SpreedlyGooglePay` config without `authDetails`, which come from this instance: `environment`, `merchantInfo` and `transactionInfo` are required. `button.buttonSizeMode` defaults to `'fill'`. Embedded mode only: ignored (with `DEVELOPER_ERROR`) when `parentContainerId` is omitted. Optional; when omitted no wallet row is drawn.
-  - `cashApp` {ExpressCheckoutCashAppConfig} - Shows Cash App Pay above the form. The `SpreedlyCashAppPay` config without `authDetails` and without `renderTarget`, which this form supplies: `clientId`, `redirectURL`, `amount` (cents) and `merchantId` or `brandId` are required. `button.width` defaults to `'full'`. Your page loads Pay Kit. Embedded mode only. Optional; when omitted no Cash App Pay button is drawn.
+  - `cashApp` {ExpressCheckoutCashAppConfig} - Shows Cash App Pay above the form. The `SpreedlyCashAppPay` config without `authDetails` and without `renderTarget`, which this form supplies: `clientId`, `scopeId`, `redirectURL`, and `amount` (cents) are required. `button.width` defaults to `'full'`. Your page loads Pay Kit. Embedded mode only. Optional; when omitted no Cash App Pay button is drawn.
 
 ##### Returns
 
@@ -288,7 +288,7 @@ sdk.on('cashAppApproved', async (approved) => {
 //   parentContainerId: 'payment-container',
 //   cashApp: {
 //     clientId: 'CAS-CI_YOUR_CLIENT_ID',
-//     merchantId: 'YOUR_CASH_APP_MERCHANT_ID',
+//     scopeId: 'YOUR_CASH_APP_MERCHANT_ID',
 //     redirectURL: 'https://shop.example/checkout',
 //     amount: 4200,
 //     currency: 'USD',
@@ -2836,12 +2836,6 @@ Amount in the lowest currency unit (cents).
 
 ***
 
-### brandId?
-
-> `optional` **brandId?**: `string`
-
-***
-
 ### button?
 
 > `optional` **button?**: [`CashAppPayButtonOptions`](#cashapppaybuttonoptions)
@@ -2860,12 +2854,6 @@ Amount in the lowest currency unit (cents).
 
 ***
 
-### merchantId?
-
-> `optional` **merchantId?**: `string`
-
-***
-
 ### redirectURL
 
 > **redirectURL**: `string`
@@ -2881,6 +2869,12 @@ Amount in the lowest currency unit (cents).
 ### renderTarget
 
 > **renderTarget**: `string` \| `HTMLElement`
+
+***
+
+### scopeId
+
+> **scopeId**: `string`
 
 ### CashAppPayEnvironment
 

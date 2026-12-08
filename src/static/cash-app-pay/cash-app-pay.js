@@ -367,7 +367,7 @@ function expressCheckoutOptions() {
       clientId: cashAppClientId,
       currency: 'USD',
       environment: 'sandbox',
-      merchantId: scopeId,
+      scopeId,
       redirectURL: getRedirectURL(),
       referenceId: getReferenceId(),
     },
@@ -500,7 +500,7 @@ async function mountCashAppPay() {
   try {
     instance = await window.SpreedlyCashAppPay.load({
       authDetails,
-      merchantId: scopeId,
+      scopeId,
       button: getButtonOptions(),
       clientId: cashAppClientId,
       environment: 'sandbox',
