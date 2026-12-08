@@ -38,8 +38,11 @@ Load Pay Kit, then a Spreedly bundle. Both the Hosted Fields and Express Checkou
 The Cash App Pay code isn't part of the Hosted Fields `index.js`. `SpreedlyCashAppPay.load()`
 downloads it on first use (`cashAppPay.js`, next to `index.js` on the same Spreedly host), so pages
 that never call `load()` don't pay for it. If your Content Security Policy already allows
-`index.js`, it allows this file too. Express Checkout has the same `load()`, with the code
-already inside `express-checkout.js`.
+`index.js`, it allows this file too. `index.js` embeds the SHA-384 integrity hash for
+`cashAppPay.js` and loads the chunk with `integrity` and `crossorigin="anonymous"`, so pinning
+`index.js` with SRI (see [SECURITY.md](../../SECURITY.md#1-load-sdk-with-subresource-integrity-sri))
+covers the chunk automatically — no extra hash is needed. Express Checkout has the same `load()`,
+with the code already inside `express-checkout.js`.
 
 ```html
 <!-- Sandbox -->
@@ -368,6 +371,11 @@ longer need the instance. Pay Kit allows a new customer request only after `rest
 
 Confirm these hosts in your browser's network panel during sandbox testing, since Pay Kit may
 call other Block hosts.
+
+Pay Kit is a versionless third-party script on your payment page, so PCI DSS 6.4.3 and 11.6.1
+apply to it and SRI is not an option. See
+[Script inventory and change detection](../../SECURITY.md#script-inventory-and-change-detection) in
+`SECURITY.md` for how to inventory and monitor it.
 
 ## Errors
 
