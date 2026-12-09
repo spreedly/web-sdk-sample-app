@@ -56,11 +56,18 @@ async function fetchAuthParams() {
 }
 
 // Payment Methods
-// Saved cards live in this visitor's browser, never in a shared server list. Each visitor sees
-// only the cards they retained on this site. A real merchant would keep them on the customer's
-// account in their own database instead.
+// Saved cards live in this browser tab's sessionStorage, never in a shared server list. Each
+// visitor sees only the cards they retained in this tab, and they are gone when the tab closes.
+// A real merchant would keep them on the customer's account in their own database instead.
 const SAVED_CARDS_KEY = 'spreedlySampleApp.savedPaymentMethods';
 const MAX_SAVED_CARDS = 20;
+
+// Earlier builds kept saved cards in localStorage, where they outlived the tab. Drop that copy.
+try {
+  localStorage.removeItem(SAVED_CARDS_KEY);
+} catch {
+  // Storage blocked: nothing to clear.
+}
 
 // Only the fields the saved-card lists display.
 const SAVED_CARD_FIELDS = [
@@ -80,7 +87,7 @@ const SAVED_CARD_FIELDS = [
 
 function readSavedPaymentMethods() {
   try {
-    const saved = JSON.parse(localStorage.getItem(SAVED_CARDS_KEY) || '[]');
+    const saved = JSON.parse(sessionStorage.getItem(SAVED_CARDS_KEY) || '[]');
     return Array.isArray(saved) ? saved : [];
   } catch {
     return [];
@@ -95,7 +102,7 @@ function rememberPaymentMethod(paymentMethod) {
   }
   const others = readSavedPaymentMethods().filter(pm => pm.token !== entry.token);
   try {
-    localStorage.setItem(SAVED_CARDS_KEY, JSON.stringify([entry, ...others].slice(0, MAX_SAVED_CARDS)));
+    sessionStorage.setItem(SAVED_CARDS_KEY, JSON.stringify([entry, ...others].slice(0, MAX_SAVED_CARDS)));
   } catch {
     // Storage blocked (private window, full quota): the card is retained but not listed.
   }
