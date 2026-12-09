@@ -56,13 +56,9 @@ async function fetchAuthParams() {
 }
 
 // Payment Methods
-// Saved cards live in this browser tab's sessionStorage, never in a shared server list. Each
-// visitor sees only the cards they retained in this tab, and they are gone when the tab closes.
-// A real merchant would keep them on the customer's account in their own database instead.
 const SAVED_CARDS_KEY = 'spreedlySampleApp.savedPaymentMethods';
 const MAX_SAVED_CARDS = 20;
 
-// Earlier builds kept saved cards in localStorage, where they outlived the tab. Drop that copy.
 try {
   localStorage.removeItem(SAVED_CARDS_KEY);
 } catch {
