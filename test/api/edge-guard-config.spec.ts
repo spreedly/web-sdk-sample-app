@@ -11,6 +11,8 @@ const ROOT = path.resolve(__dirname, '../..');
 const CONFIG = path.join(ROOT, 'src', 'config.ts');
 
 const BASE_ENV = { PUBLIC_APP_ORIGIN: 'https://checkout.example.test' };
+// On Heroku the app also needs the visitor session secret.
+const VISITOR_SECRET = { VISITOR_SESSION_SECRET: 'visitor-session-test-secret-'.padEnd(40, 'x') };
 const FASTLY_ENV = {
   FASTLY_SHARED_SECRET: 'edge-guard-test-secret-'.padEnd(40, 'x'),
   FASTLY_SECRET_HEADER: 'x-edge-secret',
@@ -80,7 +82,9 @@ test.describe('The edge guard fails closed', () => {
   });
 
   test('on Heroku with all three Fastly vars, the guard is on', () => {
-    expect(loadConfig({ DYNO: 'web.1', ...FASTLY_ENV })).toMatchObject({ guard: true });
+    expect(loadConfig({ DYNO: 'web.1', ...FASTLY_ENV, ...VISITOR_SECRET })).toMatchObject({
+      guard: true,
+    });
   });
 
   test('with all three Fastly vars, EDGE_GUARD_DISABLED does not turn the guard off', () => {
@@ -137,7 +141,7 @@ test.describe('The staging login (Basic Auth)', () => {
 });
 
 test.describe('On Heroku, an app on core-test needs the staging login', () => {
-  const HEROKU = { DYNO: 'web.1', ...FASTLY_ENV };
+  const HEROKU = { DYNO: 'web.1', ...FASTLY_ENV, ...VISITOR_SECRET };
   const CORE_TEST = 'https://core-test.spreedly.com';
   const LOGIN = { BASIC_AUTH_USER: 'demo', BASIC_AUTH_PASSWORD: 'staging-login-test-password' };
 
@@ -170,4 +174,39 @@ test.describe('On Heroku, an app on core-test needs the staging login', () => {
       loadConfig({ EDGE_GUARD_DISABLED: 'true', SPREEDLY_URL: CORE_TEST, SDK_BASE_URL: CORE_TEST })
     ).toEqual({ guard: false, basicAuth: false });
   });
+});
+
+test.describe('The visitor session secret and rate limits', () => {
+  const HEROKU = { DYNO: 'web.1', ...FASTLY_ENV };
+  const LOCAL = { EDGE_GUARD_DISABLED: 'true' };
+
+  test('on Heroku, the app does not start without VISITOR_SESSION_SECRET', () => {
+    expect(loadConfig(HEROKU).error).toMatch(/VISITOR_SESSION_SECRET is required on Heroku/);
+  });
+
+  test('a secret under 32 characters fails', () => {
+    expect(loadConfig({ ...HEROKU, VISITOR_SESSION_SECRET: 'x'.repeat(31) }).error).toMatch(
+      /VISITOR_SESSION_SECRET is too short/
+    );
+    expect(loadConfig({ ...HEROKU, VISITOR_SESSION_SECRET: 'x'.repeat(32) })).toMatchObject({
+      guard: true,
+    });
+  });
+
+  test('off Heroku, the app starts without one', () => {
+    expect(loadConfig(LOCAL)).toMatchObject({ guard: false });
+  });
+
+  for (const name of [
+    'RATE_LIMIT_DEFAULT_PER_MIN',
+    'RATE_LIMIT_PURCHASE_PER_MIN',
+    'RATE_LIMIT_AUTH_PER_MIN',
+    'AUTH_PARAMS_WARN_PER_MIN',
+  ]) {
+    test(`${name} must be a positive integer`, () => {
+      expect(loadConfig({ ...LOCAL, [name]: '0' }).error).toMatch(/positive integer/);
+      expect(loadConfig({ ...LOCAL, [name]: 'ten' }).error).toMatch(/positive integer/);
+      expect(loadConfig({ ...LOCAL, [name]: '25' })).toMatchObject({ guard: false });
+    });
+  }
 });
