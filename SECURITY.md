@@ -127,7 +127,8 @@ instead:
   `https://www.sandbox.paypal.com/web-sdk/v6/core`) for PPCP, `https://pay.google.com/gp/p/js/pay.js`
   for Google Pay, `https://applepay.cdn-apple.com/jsapi/1.latest/apple-pay-sdk.js` (or the fixed
   version you load) for Apple Pay, `https://kit.cash.app/v1/pay.js` (sandbox:
-  `https://sandbox.kit.cash.app/v1/pay.js`) for Cash App Pay - alongside the Spreedly SDK, with a
+  `https://sandbox.kit.cash.app/v1/pay.js`) for Cash App Pay - alongside the Spreedly SDK (and
+  `cashAppPay.js` when using Cash App Pay with Hosted Fields), with a
   written business or technical justification. That is the third element of 6.4.3.
 - **Assure integrity and detect changes.** Monitor the payment page's HTTP headers and
   script set for unauthorised modification. A client-side security or page-integrity tool
