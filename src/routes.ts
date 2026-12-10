@@ -3,6 +3,7 @@ import config from './config';
 import { authParamsRateLimits, defaultRateLimit, purchaseRateLimit } from './rateLimits';
 import { recordsCreatedTransaction, requireOwnedTransaction } from './transactionOwners';
 import { createSessionHandler, requireVisitorSession } from './visitorSession';
+import { publicTransactionResponses } from './publicTransaction';
 import { getAuthParams } from './controllers/auth';
 import { 
   retainPaymentMethod, 
@@ -64,6 +65,10 @@ const router = Router();
 
 // Every /api/v1 route, per IP. Routes that create a transaction add purchaseRateLimit.
 router.use(defaultRateLimit);
+
+// Every `transaction` in a response goes out through an allowlist: never the gateway token, the
+// callback and redirect URLs or the full payment method record.
+router.use(publicTransactionResponses);
 
 const createsTransaction = [purchaseRateLimit, recordsCreatedTransaction];
 

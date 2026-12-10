@@ -231,7 +231,20 @@ test.describe('axios is served by the app, not a CDN', () => {
 // Spreedly. The app reads its config when first imported, so the env is set before the import and
 // checked after it: if the config points anywhere but the fake Core, the block fails before any call.
 
-const LIMITS = { default: 200, purchase: 6, auth: 3 };
+const LIMITS = { default: 200, purchase: 8, auth: 3 };
+
+// Values the fake Core puts in its transactions that the app must strip before answering.
+const SECRET_FIELDS = {
+  gateway_token: 'GATEWAYTOKENSHOULDNOTLEAK',
+  ip: '203.0.113.9',
+  callback_url: 'https://checkout.example.test/api/v1/offsite-callback',
+  redirect_url: 'https://checkout.example.test/return',
+  gateway_transaction_id: 'GATEWAYTXNSHOULDNOTLEAK',
+  avs_code: 'AVSSHOULDNOTLEAK',
+  customer: 'cus_shouldnotleak',
+  fingerprint: 'FINGERPRINTSHOULDNOTLEAK',
+  address1: '1 Secret Street',
+};
 
 const COOKIE_NAME = '__Host-sample_visitor';
 
@@ -259,11 +272,41 @@ test.describe('Visitor scoping and rate limits: in-process app against a fake Co
       coreRequests.push(`${req.method} ${req.path}`);
       next();
     });
+    // A Core-shaped transaction, with the fields that must never leave the app.
     const transaction = (token: string) => ({
-      transaction: { token, succeeded: true, state: 'succeeded' },
+      transaction: {
+        token,
+        succeeded: true,
+        state: 'succeeded',
+        message: 'Succeeded!',
+        amount: 100,
+        currency_code: 'USD',
+        gateway_token: SECRET_FIELDS.gateway_token,
+        ip: SECRET_FIELDS.ip,
+        callback_url: SECRET_FIELDS.callback_url,
+        redirect_url: SECRET_FIELDS.redirect_url,
+        gateway_transaction_id: SECRET_FIELDS.gateway_transaction_id,
+        response: { success: true, message: 'ok', avs_code: SECRET_FIELDS.avs_code },
+        gateway_specific_response_fields: {
+          stripe_payment_intents: { client_secret: 'pi_test_secret', customer: SECRET_FIELDS.customer },
+        },
+        payment_method: {
+          token: 'pmtoken',
+          card_type: 'visa',
+          last_four_digits: '1111',
+          fingerprint: SECRET_FIELDS.fingerprint,
+          address1: SECRET_FIELDS.address1,
+        },
+      },
     });
-    fakeCore.post('/v1/gateways/:gateway/purchase.json', (_req, res) => {
-      res.json(transaction(`T${randomBytes(12).toString('hex')}`));
+    fakeCore.post('/v1/gateways/:gateway/purchase.json', (req, res) => {
+      const body = transaction(`T${randomBytes(12).toString('hex')}`);
+      // amount 422: Core declines, and its error body still carries the transaction.
+      if (req.body?.transaction?.amount === 422) {
+        res.status(422).json({ transaction: { ...body.transaction, succeeded: false, state: 'gateway_processing_failed' } });
+        return;
+      }
+      res.json(body);
     });
     fakeCore.get('/v1/transactions/:file', (req, res) => {
       res.json(transaction(String(req.params.file).replace(/\.json$/, '')));
@@ -419,6 +462,42 @@ test.describe('Visitor scoping and rate limits: in-process app against a fake Co
     expect(Object.keys(await ok.json()).sort()).toEqual(
       ['certificateToken', 'environmentKey', 'nonce', 'signature', 'timestamp'].sort()
     );
+    await api.dispose();
+  });
+
+  test('responses carry only allowlisted transaction fields, never the gateway token', async ({ playwright }) => {
+    const api = await playwright.request.newContext();
+    const visitor = await webVisitor(api);
+    const created = await api.post(`${appURL}/api/v1/simple-purchase`, {
+      headers: visitor,
+      data: { payment_method_token: 'pmtoken', amount: 100, currency_code: 'USD' },
+    });
+    const declined = await api.post(`${appURL}/api/v1/simple-purchase`, {
+      headers: visitor,
+      data: { payment_method_token: 'pmtoken', amount: 422, currency_code: 'USD' },
+    });
+    expect(declined.status()).toBe(422);
+    const token = (await created.json()).transaction.token as string;
+    const bodies = [
+      await created.text(),
+      await declined.text(),
+      ...(await Promise.all(routes(token).map(async r => (await r.call(api, visitor)).text()))),
+    ];
+    for (const body of bodies) {
+      for (const [name, value] of Object.entries(SECRET_FIELDS)) {
+        expect(body, `${name} leaked`).not.toContain(value);
+      }
+      expect(body).not.toContain('gateway_token');
+    }
+    const kept = JSON.parse(bodies[0]!).transaction;
+    expect(kept).toMatchObject({
+      token,
+      state: 'succeeded',
+      succeeded: true,
+      message: 'Succeeded!',
+      payment_method: { token: 'pmtoken', card_type: 'visa', last_four_digits: '1111' },
+      gateway_specific_response_fields: { stripe_payment_intents: { client_secret: 'pi_test_secret' } },
+    });
     await api.dispose();
   });
 

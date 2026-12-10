@@ -41,6 +41,12 @@ Do not reintroduce `POST /api/v1/payment_methods` as a forwarder to
   Routes that take a transaction token use `requireOwnedTransaction()`: someone else's or a guessed
   token is a 404 and never reaches Core. PayPal order ids and saved PayPal wallets are per visitor
   too. A new route that creates or reads a transaction must do the same.
+- **Transactions leave the app through an allowlist** (`src/publicTransaction.ts`, applied to
+  every `/api/v1` response with a `transaction` key, including Core error bodies). Pages get the
+  token, state, message, amount, `checkout_url`, `required_action`, a display-only payment method
+  and Stripe's `client_secret`; never the gateway token, IP, callback/redirect URLs, gateway ids or
+  the full payment method. A page that needs another field must add it there. Server code reads
+  Core's full body before responding.
 - **Rate limits** (`src/rateLimits.ts`), per IP, bare 429: every `/api/v1` route
   (`RATE_LIMIT_DEFAULT_PER_MIN`, 60), routes that create a transaction or a session
   (`RATE_LIMIT_PURCHASE_PER_MIN`, 10, one shared count), `/auth/params` per IP and per visitor
