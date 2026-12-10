@@ -2,9 +2,10 @@ import { Request, Response } from 'express';
 
 // GET /.well-known/apple-app-site-association and /.well-known/assetlinks.json
 // Verification files for the PayPal PPCP return in the iOS (Universal Link, HC-1586) and
-// Android (App Link) SDK demo apps. Both OSes need 200 + application/json with no redirect,
-// and the files are served byte-for-byte as the mobile teams sent them — don't edit entries
-// without telling the owning team, or the link breaks for that app on its next install.
+// Android (App Link) SDK demo apps, and for the React Native example app (iOS, under /rn/).
+// Both OSes need 200 + application/json with no redirect, and the files are served byte-for-byte
+// as the mobile teams sent them — don't edit entries without telling the owning team, or the link
+// breaks for that app on its next install.
 const CACHE_CONTROL = 'public, max-age=300'; // short until the mobile teams confirm verification
 
 const APPLE_APP_SITE_ASSOCIATION = `{
@@ -18,6 +19,13 @@ const APPLE_APP_SITE_ASSOCIATION = `{
         "components": [
           { "/": "/paypal-ppcp-return", "comment": "PayPal return for the iOS demo apps" },
           { "/": "/paypal-ppcp-cancel", "comment": "PayPal cancel for the iOS demo apps" }
+        ]
+      },
+      {
+        "appIDs": ["U3MS36UDEL.com.spreedly.rn.app"],
+        "components": [
+          { "/": "/rn/paypal-ppcp-return", "comment": "PayPal return for the React Native example app" },
+          { "/": "/rn/paypal-ppcp-cancel", "comment": "PayPal cancel for the React Native example app" }
         ]
       }
     ]
