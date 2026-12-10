@@ -43,9 +43,11 @@ Do not reintroduce `POST /api/v1/payment_methods` as a forwarder to
   too. A new route that creates or reads a transaction must do the same.
 - **Transactions leave the app through an allowlist** (`src/publicTransaction.ts`, applied to
   every `/api/v1` response with a `transaction` key, including Core error bodies). Pages get the
-  token, state, message, amount, `checkout_url`, `required_action`, a display-only payment method
-  and Stripe's `client_secret`; never the gateway token, IP, callback/redirect URLs, gateway ids or
-  the full payment method. A page that needs another field must add it there. Server code reads
+  token, state, message, amount, `checkout_url`, the SDK's 3DS `TransactionStatus` fields (pages
+  pass the `/complete` result to `event.finalize()`, which needs the challenge/fingerprint forms),
+  a display-only payment method (masked bank numbers, billing details) and Stripe's
+  `client_secret`; never the gateway token, IP, callback/redirect URLs, gateway ids, fingerprint,
+  shipping details or metadata. A page that needs another field must add it there. Server code reads
   Core's full body before responding.
 - **Rate limits** (`src/rateLimits.ts`), per IP, bare 429: every `/api/v1` route
   (`RATE_LIMIT_DEFAULT_PER_MIN`, 60), routes that create a transaction or a session

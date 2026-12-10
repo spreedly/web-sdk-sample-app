@@ -231,7 +231,7 @@ test.describe('axios is served by the app, not a CDN', () => {
 // Spreedly. The app reads its config when first imported, so the env is set before the import and
 // checked after it: if the config points anywhere but the fake Core, the block fails before any call.
 
-const LIMITS = { default: 200, purchase: 8, auth: 3 };
+const LIMITS = { default: 200, purchase: 10, auth: 3 };
 
 // Values the fake Core puts in its transactions that the app must strip before answering.
 const SECRET_FIELDS = {
@@ -243,7 +243,7 @@ const SECRET_FIELDS = {
   avs_code: 'AVSSHOULDNOTLEAK',
   customer: 'cus_shouldnotleak',
   fingerprint: 'FINGERPRINTSHOULDNOTLEAK',
-  address1: '1 Secret Street',
+  shipping_address1: '1 Shipping Street',
 };
 
 const COOKIE_NAME = '__Host-sample_visitor';
@@ -282,6 +282,8 @@ test.describe('Visitor scoping and rate limits: in-process app against a fake Co
         amount: 100,
         currency_code: 'USD',
         gateway_token: SECRET_FIELDS.gateway_token,
+        transaction_type: 'Authorization',
+        setup_verification: `ORDER${token}`,
         ip: SECRET_FIELDS.ip,
         callback_url: SECRET_FIELDS.callback_url,
         redirect_url: SECRET_FIELDS.redirect_url,
@@ -295,11 +297,23 @@ test.describe('Visitor scoping and rate limits: in-process app against a fake Co
           card_type: 'visa',
           last_four_digits: '1111',
           fingerprint: SECRET_FIELDS.fingerprint,
-          address1: SECRET_FIELDS.address1,
+          shipping_address1: SECRET_FIELDS.shipping_address1,
+          address1: '1 Billing Street',
         },
+        // Gateway-specific 3DS fields the SDK needs when a page calls event.finalize().
+        required_action: 'challenge',
+        challenge_url: 'https://acs.example.test/challenge',
+        challenge_form: '<form></form>',
       },
     });
-    fakeCore.post('/v1/gateways/:gateway/purchase.json', (req, res) => {
+    // PayPal (PPCP) order creation: a payment method first, then the authorize.
+    fakeCore.post('/v1/payment_methods.json', (_req, res) => {
+      res.json({ transaction: { payment_method: { token: 'ppcppm' } } });
+    });
+    fakeCore.get('/v1/payment_methods/:file', (_req, res) => {
+      res.json({ payment_method: { token: 'ppcppm' } });
+    });
+    fakeCore.post('/v1/gateways/:gateway/:action', (req, res) => {
       const body = transaction(`T${randomBytes(12).toString('hex')}`);
       // amount 422: Core declines, and its error body still carries the transaction.
       if (req.body?.transaction?.amount === 422) {
@@ -341,6 +355,7 @@ test.describe('Visitor scoping and rate limits: in-process app against a fake Co
       SPREEDLY_ENVIRONMENT_KEY_NEW: 'testenvironmentkey',
       SPREEDLY_ACCESS_SECRET_NEW: 'testaccesssecret',
       SPREEDLY_GATEWAY_TOKEN_NEW: 'testgateway',
+      PPCP_GATEWAY_TOKEN_NEW: 'testppcpgateway',
     });
 
     // require, not import(): Playwright transpiles required TypeScript, not dynamically imported files.
@@ -495,9 +510,50 @@ test.describe('Visitor scoping and rate limits: in-process app against a fake Co
       state: 'succeeded',
       succeeded: true,
       message: 'Succeeded!',
-      payment_method: { token: 'pmtoken', card_type: 'visa', last_four_digits: '1111' },
+      payment_method: {
+        token: 'pmtoken',
+        card_type: 'visa',
+        last_four_digits: '1111',
+        address1: '1 Billing Street',
+      },
+      required_action: 'challenge',
+      challenge_url: 'https://acs.example.test/challenge',
+      challenge_form: '<form></form>',
       gateway_specific_response_fields: { stripe_payment_intents: { client_secret: 'pi_test_secret' } },
     });
+    await api.dispose();
+  });
+
+  test('PayPal order routes carry no gateway token, and other visitors get 404', async ({ playwright }) => {
+    const api = await playwright.request.newContext();
+    const visitor = await webVisitor(api);
+    const other = await webVisitor(api);
+    const created = await api.post(`${appURL}/api/v1/ppcp/spreedly/orders`, {
+      headers: visitor,
+      data: { amount: '1.00', currency_code: 'USD' },
+    });
+    expect(created.status()).toBe(200);
+    const orderId = (await created.json()).id as string;
+    expect(orderId).toBeTruthy();
+
+    const read = await api.get(`${appURL}/api/v1/ppcp/spreedly/orders/${orderId}`, { headers: visitor });
+    const captured = await api.post(`${appURL}/api/v1/ppcp/spreedly/orders/${orderId}/capture`, {
+      headers: visitor,
+    });
+    expect(read.status()).toBe(200);
+    expect(captured.status()).toBe(200);
+    for (const response of [created, read, captured]) {
+      const body = await response.text();
+      expect(body).not.toContain('gateway_token');
+      expect(body).not.toContain(SECRET_FIELDS.gateway_token);
+    }
+
+    expect(
+      (await api.get(`${appURL}/api/v1/ppcp/spreedly/orders/${orderId}`, { headers: other })).status()
+    ).toBe(404);
+    expect(
+      (await api.post(`${appURL}/api/v1/ppcp/spreedly/orders/${orderId}/capture`, { headers: other })).status()
+    ).toBe(404);
     await api.dispose();
   });
 

@@ -4,14 +4,16 @@ import { RequestHandler } from 'express';
 // transaction body carries the gateway token, the request IP, callback and redirect URLs and the
 // payment method's full record. A caller who has those can drive Core's public offsite and 3DS
 // routes directly, so every /api/v1 response passes its `transaction` through this allowlist.
-// The pages read only these fields; the 3DS lifecycle needs just the token and fetches the rest
-// from Core itself. Server code that needs other fields reads Core's body before it is sent.
+// The pages read only these fields, plus the ones the SDK's 3DS lifecycle needs when a page passes
+// a transaction to event.finalize(). Server code that needs other fields reads Core's body before
+// it is sent.
 
 const TRANSACTION_FIELDS = [
   'token',
   'state',
   'succeeded',
   'message',
+  'error_code',
   'transaction_type',
   'amount',
   'currency_code',
@@ -19,14 +21,29 @@ const TRANSACTION_FIELDS = [
   'updated_at',
   'gateway_type',
   'warning',
+  'test',
   // Offsite: where to send the buyer.
   'checkout_url',
-  // 3DS: what the next step is. No keys or credentials.
+  'checkout_form',
+  // 3DS: the SDK's TransactionStatus (checkout-web-sdk packages/core/src/three-ds/types.ts).
+  // Forms and URLs the browser renders for the buyer; no gateway keys or credentials.
   'required_action',
+  'three_ds_version',
+  'three_ds_context',
+  'context',
+  'device_fingerprint_form',
+  'device_fingerprint_form_embed_url',
+  'challenge_form',
+  'challenge_form_embed_url',
+  'challenge_url',
+  'managed_order_token',
+  'sca_provider_type',
 ] as const;
 
-// The saved-card list's display fields (SAVED_CARD_FIELDS in shared/utils.js), plus the type,
-// storage state and email the result panels show.
+// Display fields of the buyer's own payment method: the saved-card list (SAVED_CARD_FIELDS in
+// shared/utils.js), Core's masked bank account fields, and the billing details the buyer entered,
+// which the e2e suite checks the SDK passed through. Never the fingerprint, full card or bank
+// numbers (Core masks account_number and routing_number), metadata or shipping details.
 const PAYMENT_METHOD_FIELDS = [
   'token',
   'payment_method_type',
@@ -41,6 +58,22 @@ const PAYMENT_METHOD_FIELDS = [
   'full_name',
   'email',
   'created_at',
+  // ACH
+  'bank_name',
+  'account_type',
+  'account_holder_type',
+  'account_number',
+  'routing_number',
+  'account_number_display_digits',
+  'routing_number_display_digits',
+  // Billing details
+  'phone_number',
+  'address1',
+  'address2',
+  'city',
+  'state',
+  'zip',
+  'country',
 ] as const;
 
 const GATEWAY_RESPONSE_FIELDS = [
