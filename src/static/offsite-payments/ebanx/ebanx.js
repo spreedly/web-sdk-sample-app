@@ -92,7 +92,6 @@ const elements = {
   jsonPreviewContent: () => document.getElementById('json-preview-content'),
   submitBtn: () => document.getElementById('submit-btn'),
   statusMessage: () => document.getElementById('status-message'),
-  debugEnvKey: () => document.getElementById('debug-env-key'),
   debugPaymentMethod: () => document.getElementById('debug-payment-method'),
   debugStatus: () => document.getElementById('debug-status'),
 };
@@ -165,8 +164,6 @@ async function fetchAuthParamsAndInitSDK() {
     certificate_token: authParams.certificateToken,
     signature: authParams.signature,
   };
-  
-  elements.debugEnvKey().textContent = authParams.environmentKey?.substring(0, 10) + '...';
   
   updateDebugStatus('Initializing SDK...');
   

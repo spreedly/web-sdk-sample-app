@@ -19,10 +19,11 @@ Do not reintroduce `POST /api/v1/payment_methods` as a forwarder to
   (`PUBLIC_APP_ORIGIN` + `/api/v1/offsite-callback`). A caller's `redirect_url` must be on one
   of the app's origins (`PUBLIC_APP_ORIGIN`, `FRONTEND_ORIGINS`, `CORS_ALLOWED_ORIGINS`), or the route
   answers 400. Purchase bodies are built from named fields; never forward `req.body`.
-- **Saved cards live in the visitor's browser**, not on the server. `retainPaymentMethod` in
+- **Saved cards live in the visitor's browser tab**, not on the server. `retainPaymentMethod` in
   `shared/utils.js` retains through the server, then stores the card's display fields in
-  `localStorage`; `fetchPaymentMethods` reads them back. There is no `GET /payment_methods`
-  route: a server list would show every visitor's cards to everyone.
+  `sessionStorage`, so they are gone when the tab closes (HC-1405); `fetchPaymentMethods` reads
+  them back. There is no `GET /payment_methods` route: a server list would show every
+  visitor's cards to everyone.
 - **Retain checks ownership (HC-1940).** Each tab keeps a random secret in `sessionStorage`
   (`shared/utils.js`). Every tokenization that may be retained sends
   `...SpreedlyUtils.ownerMetadata()` (`sample_app_owner` = SHA-256 of the secret, hex) in its
