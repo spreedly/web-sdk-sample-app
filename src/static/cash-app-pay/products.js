@@ -13,7 +13,7 @@
 
   const findProduct = id => PRODUCTS.find(p => p.id === id);
 
-  /** Total in cents, so adding prices can't drift. */
+  /** Total in cents. */
   const totalCents = cart =>
     Object.entries(cart).reduce(
       (sum, [id, qty]) => sum + Math.round(findProduct(id).price * 100) * qty,

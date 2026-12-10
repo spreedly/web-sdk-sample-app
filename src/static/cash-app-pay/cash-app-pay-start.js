@@ -2,8 +2,6 @@
  * Cash App Pay product page: pick some products, then Proceed opens checkout.html with the cart.
  * The checkout page prices the cart itself from products.js, and its total stays fixed because
  * Pay Kit rejects an amount change once the shopper has started.
- *
- * The ?sdk= bundle chosen on the landing page is passed on unchanged.
  */
 
 const { PRODUCTS, MAX_QUANTITY, findProduct, totalCents, toParam } = window.CashAppPayDemoProducts;

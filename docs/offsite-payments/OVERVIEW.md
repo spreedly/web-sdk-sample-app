@@ -58,13 +58,3 @@ Spreedly supports multiple offsite payment integrations. This document helps you
 **Requires:** Stripe.js loaded on the page.
 
 📖 See: [Stripe APM Integration Guide](./stripe-apm/INTEGRATION_GUIDE.md)
-
----
-
-## Cash App Pay
-
-Cash App Pay is not an offsite flow: the shopper approves in Cash App (QR code or app redirect)
-through Block's Pay Kit, and a standalone Cash App Pay instance (from `await SpreedlyCashAppPay.load(config)`)
-turns the approval into a Spreedly payment method token.
-
-📖 See: [Cash App Pay Integration Guide](../cash-app-pay/INTEGRATION_GUIDE.md)

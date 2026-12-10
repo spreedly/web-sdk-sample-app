@@ -4,8 +4,7 @@
  * fixed for the whole checkout, because Pay Kit rejects an amount change once the shopper has
  * started (UPDATE_REJECTED).
  *
- * Uses `await SpreedlyCashAppPay.load(config)` with the merchant-loaded Pay Kit script. On the
- * Hosted Fields bundle, load() downloads the SDK's cashAppPay.js chunk on first use.
+ * Uses `await SpreedlyCashAppPay.load(config)` with the merchant-loaded Pay Kit script.
  *
  * The page loads Pay Kit and supplies an empty #cash-app-pay-container; the SDK initializes Pay
  * Kit, renders the button and emits cashAppApproved with Pay Kit's approval. The Tokenize button
@@ -19,10 +18,8 @@ const EC_CONTAINER_ID = 'cap-express-checkout-container';
 const EC_DIALOG_ID = 'cap-ec-dialog';
 const EC_DIALOG_CONTAINER_ID = 'cap-ec-dialog-container';
 
-// Pay Kit clientId and payment scope, from GET /api/v1/cash-app-pay/config (set in the server's
-// CASH_APP_CLIENT_ID_NEW / CASH_APP_MERCHANT_ID_NEW). The scope must contain the Cash App merchant
-// that the Afterpay gateway's account maps to, or the purchase fails with
-// PAYMENT_INVALID_SCOPE_MISMATCH.
+// Pay Kit clientId and scope, from your server. The scope must contain the Cash App merchant that
+// the Afterpay gateway's account maps to, or the purchase fails with PAYMENT_INVALID_SCOPE_MISMATCH.
 let cashAppClientId = null;
 let cashAppMerchantId = null;
 
@@ -34,8 +31,6 @@ let lastToken = null;
 let lastGrantId = null;
 // Code of the last cashAppError; auth details are refreshed only after TOKENIZATION_FAILED.
 let lastErrorCode = null;
-// Fixed by the cart from the product page. Pay Kit rejects an amount change once the shopper has
-// started (UPDATE_REJECTED), so this page never updates a request in place.
 let cart = {};
 let orderTotalCents = null;
 
@@ -216,17 +211,13 @@ function formatExpiry(expiresAt) {
 }
 
 function getButtonOptions() {
-  const options = {
+  return {
+    label: elements.btnLabel.value,
     shape: elements.btnShape.value,
     size: elements.btnSize.value,
     theme: elements.btnTheme.value,
     width: elements.btnWidth.value,
   };
-  // The default label is left out, so the page still renders on an SDK build that predates `label`.
-  if (elements.btnLabel.value !== 'cashAppPay') {
-    options.label = elements.btnLabel.value;
-  }
-  return options;
 }
 
 /** This page, so a mobile shopper comes back here and the approval is picked up after setup() */
@@ -265,22 +256,14 @@ function resetResult() {
 function registerEvents(instance) {
   instance.on('cashAppReady', () => logEvent('cashAppReady', 'success'));
 
-  // Pay Kit's approval, unmodified: the grant is at grants.payment.grantId.
+  // Pay Kit's approval; the grant is at grants.payment.grantId.
   instance.on('cashAppApproved', approved => {
     lastApproval = approved;
     const cashtag = approved?.customerProfile?.cashtag;
     const grant = approved?.grants?.payment;
     logEvent(`cashAppApproved: ${cashtag || 'no cashtag'}`, 'success');
     if (approved?.referenceId) {
-      logEvent(
-        `Merchant got the referenceId back on approve: "${approved.referenceId}" (from Pay Kit's approval payload, approved.referenceId)`,
-        'success'
-      );
-    } else {
-      logEvent(
-        'No referenceId on approve: the approval payload had none (approved.referenceId is undefined)',
-        'info'
-      );
+      logEvent(`referenceId: "${approved.referenceId}"`, 'info');
     }
     elements.resultCard.classList.remove('hidden', 'error');
     elements.resultTitle.textContent = 'Approved — press Tokenize to create the payment method';
@@ -364,8 +347,6 @@ function initPlacement() {
 }
 
 function expressCheckoutOptions() {
-  const scopeId =
-    new URLSearchParams(window.location.search).get('cashAppScope') || cashAppMerchantId;
   return {
     parentContainerId: ecDisplay() === 'dialog' ? EC_DIALOG_CONTAINER_ID : EC_CONTAINER_ID,
     uiConfig: { textConfig: { title: 'Payment details', submitBtnText: payButtonText() } },
@@ -375,7 +356,7 @@ function expressCheckoutOptions() {
       clientId: cashAppClientId,
       currency: 'USD',
       environment: 'sandbox',
-      scopeId,
+      scopeId: cashAppMerchantId,
       redirectURL: getRedirectURL(),
       referenceId: getReferenceId(),
     },
@@ -434,17 +415,6 @@ async function mountExpressCheckout() {
   if (mountId !== latestMountId) return;
 
   checkout = new window.SpreedlyExpressCheckout(authDetails);
-  if (typeof checkout.tokenizeCashApp !== 'function') {
-    checkout.close(true);
-    checkout = null;
-    SpreedlyUtils.showStatus(
-      'status-message',
-      'This Express Checkout build has no cashApp option yet. Run checkout-web-sdk locally.',
-      'error'
-    );
-    return;
-  }
-
   registerEvents(checkout);
   checkout.on('ready', () => logEvent('Express Checkout form ready'));
   checkout.on('tokenGenerated', response => {
@@ -500,15 +470,11 @@ async function mountCashAppPay() {
     return;
   }
 
-  // ?cashAppScope=MMI_…|BRAND_… replaces the scope, for a gateway on another Afterpay account.
-  const scopeId =
-    new URLSearchParams(window.location.search).get('cashAppScope') || cashAppMerchantId;
-
   let instance;
   try {
     instance = await window.SpreedlyCashAppPay.load({
       authDetails,
-      scopeId,
+      scopeId: cashAppMerchantId,
       button: getButtonOptions(),
       clientId: cashAppClientId,
       environment: 'sandbox',
@@ -536,7 +502,7 @@ async function mountCashAppPay() {
   logEvent('setup() resolved', 'info');
   if (lastApproval) {
     // redirectURL page: already approved, so no beginCheckout().
-    logEvent('Approval reported on return — no beginCheckout(); press Tokenize', 'info');
+    logEvent('Approved. Press Tokenize.', 'info');
     return;
   }
   await beginCheckout();
@@ -558,7 +524,10 @@ async function restartCashAppPay() {
   await beginCheckout();
 }
 
-/** Starts the Cash App request once, with the cart's total. It is never updated in place. */
+/**
+ * Starts the Cash App request with the cart's total. Pay Kit rejects an amount change once the
+ * shopper has started (UPDATE_REJECTED).
+ */
 async function beginCheckout() {
   const amount = getAmountCents();
   if (amount === null) {
@@ -666,7 +635,6 @@ function wireControls() {
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape') closeDialog();
   });
-  // Metadata rows are added later, so listen on the container rather than on each input.
   elements.paymentMethodFields.addEventListener('input', renderPaymentMethodPreview);
   elements.addMetadataBtn.addEventListener('click', () => {
     addMetadataRow().querySelector('.cap-metadata-key').focus();
@@ -702,7 +670,6 @@ async function init() {
   initElements();
   wireProductLinks();
 
-  // No cart, no checkout: Pay Kit is never started.
   if (!applyCartFromProductPage()) {
     elements.loadingState.classList.add('hidden');
     elements.emptyCart.classList.remove('hidden');
@@ -728,13 +695,6 @@ async function init() {
       showFatalError('Failed to load the Spreedly SDK.');
       return;
     }
-    if (typeof window.SpreedlyCashAppPay?.load !== 'function') {
-      showFatalError(
-        'This SDK build has no SpreedlyCashAppPay. Run the SDK locally (see the local-SDK toggle in shared/utils.js).'
-      );
-      return;
-    }
-
     elements.loadingState.classList.add('hidden');
     elements.workspace.classList.remove('hidden');
     initPlacement();

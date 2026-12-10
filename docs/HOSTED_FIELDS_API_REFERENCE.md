@@ -2888,8 +2888,7 @@ ISO 4217.
 
 > **environmentKey**: `string`
 
-Your Spreedly environment key, the same one your auth details carry. It tags the SDK's
-telemetry from the first event, before any auth is fetched. Not a secret.
+Your Spreedly environment key, the same one your auth details carry.
 
 ***
 
@@ -3495,9 +3494,7 @@ The signed authentication credentials passed to the SDK constructor
 (`new SpreedlyHostedFields(authDetails)` / `new SpreedlyExpressCheckout(authDetails)`).
 
 These identify your Spreedly environment and authorize each tokenization/recache
-request. Every field is required: the constructor validates them via
-`isValidAuthDetails`, and if any one is missing/empty it emits an
-`AUTH_VALIDATION_FAILED` telemetry event and throws
+request. Every field is required. If any field is missing or empty, the constructor throws
 `Invalid auth details. Ensure valid values for environment_key, certificate_token,
 nonce, signature, and timestamp are provided.`. The `nonce`, `signature`, and
 `timestamp` form a signed request that must be generated server-side (never in the
@@ -3545,7 +3542,43 @@ The UTC timestamp that was included when generating the signature, used to bound
 
 ### CashAppPayApprovedEvent
 
-> **CashAppPayApprovedEvent** = `PayKitApprovedData`
+> **CashAppPayApprovedEvent** = `object`
+
+Payload for `cashAppApproved`: Pay Kit's approval. Pass it to `tokenize()`.
+
+## Properties
+
+### customerProfile?
+
+> `optional` **customerProfile?**: `object`
+
+#### cashtag?
+
+> `optional` **cashtag?**: `string`
+
+#### id?
+
+> `optional` **id?**: `string`
+
+***
+
+### grants?
+
+> `optional` **grants?**: `object`
+
+#### onFile?
+
+> `optional` **onFile?**: `PayKitGrant`
+
+#### payment?
+
+> `optional` **payment?**: `PayKitGrant`
+
+***
+
+### referenceId?
+
+> `optional` **referenceId?**: `string`
 
 ### CashAppPayButtonOptions
 

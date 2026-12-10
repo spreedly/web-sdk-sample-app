@@ -34,16 +34,10 @@ grant ID through your Afterpay gateway.
 ### 1. Load the scripts
 
 Load Pay Kit, then a Spreedly bundle. Both the Hosted Fields and Express Checkout bundles expose
-`window.SpreedlyCashAppPay`. Pay Kit must be loaded from Block's URL. The SDK doesn't bundle or host it.
+`window.SpreedlyCashAppPay`. Pay Kit must be loaded from Block's URL.
 
-The Cash App Pay code isn't part of the Hosted Fields `index.js`. `SpreedlyCashAppPay.load()`
-downloads it on first use (`cashAppPay.js`, next to `index.js` on the same Spreedly host), so pages
-that never call `load()` don't pay for it. If your Content Security Policy already allows
-`index.js`, it allows this file too. `index.js` embeds the SHA-384 integrity hash for
-`cashAppPay.js` and loads the chunk with `integrity` and `crossorigin="anonymous"`, so pinning
-`index.js` with SRI (see [SECURITY.md](../../SECURITY.md#1-load-sdk-with-subresource-integrity-sri))
-covers the chunk automatically — no extra hash is needed. Express Checkout has the same `load()`,
-with the code already inside `express-checkout.js`.
+With Hosted Fields, `load()` downloads `cashAppPay.js` from the same Spreedly host as `index.js`.
+Your CSP and the SRI pin on `index.js` cover it.
 
 ```html
 <!-- Sandbox -->
@@ -148,41 +142,17 @@ shopper presses your Pay button, as long as the grant hasn't expired. Once it ha
 calling it again with the same approval (a handler bound twice, a retry button) resolves to the
 same result without a request or an event, so one grant never creates two payment methods.
 
-#### Why `tokenize()` is a separate call
-
-The SDK doesn't create the payment method when the shopper approves. It hands you the approval
-and waits for you to call `tokenize()`, for two reasons.
-
-**The redirect flow loses your page state.** On mobile the shopper leaves your page for the Cash
-App app and comes back to `redirectURL`, which loads the page again from scratch. Anything the
-shopper typed into your form (email, name, address) is gone, and the SDK can't hold it for you
-across a reload. If the SDK tokenized at approval time, it would have to do so with data it no
-longer has. Because `tokenize()` is yours to call, you can restore the shopper's details after the
-redirect (see [Mobile redirect](#mobile-redirect)), and use the `grantId` that Pay Kit reports
-again on the return page, then ask for the payment method.
-
-In short: approval gives you the `grantId`, and the `grantId` is all you need to carry across the
-redirect. On the return page `cashAppApproved` fires again with the same grant, and only then do
-you call `tokenize()` (or send the `grantId` to your server) with the details you restored.
-
-**You choose how the payment is made.** Cash App's own documentation has you send the grant ID
-(`grants.payment.grantId`) to your backend, which creates the payment once it has the grant. With
-Spreedly that means a merchant can either call `tokenize()` and then their backend, or call their
-backend once and have it do both. There are two ways:
+#### Two ways to charge
 
 1. **Tokenize in the browser, then purchase.** Call `tokenize()` to create the Spreedly payment
    method from the page, then send `token` and `grantId` to your server for the purchase (step 6).
    This is the flow this guide describes.
 2. **Tokenize and purchase in one backend call.** Skip `tokenize()` and send only the `grantId`
    (plus the shopper's details) to one endpoint on your server. That endpoint creates the Spreedly
-   payment method and then runs the purchase with the grant. The SDK doesn't do this for you: it is
-   two Spreedly API calls that you make from your server, and the browser makes one request.
+   payment method and then runs the purchase with the grant.
 
-Either way the grant is used once and expires (`grants.payment.expiresAt`), so tokenize and charge
-promptly.
-
-A separate call also lets a failed tokenization be retried with the same approval, without
-sending the shopper back to Cash App (see below).
+On mobile the redirect reloads your page: restore the shopper's details and call `tokenize()` when
+`cashAppApproved` fires on the return page.
 
 `paymentMethod` takes Spreedly `payment_method` fields, in Spreedly's snake_case names. For
 `cash_app_pay`, Spreedly requires two of them:
@@ -200,28 +170,6 @@ The SDK checks `email` and `country` before it sends anything. A missing `email`
 other than `US` fails with `cashAppError` / `INVALID_PAYMENT_METHOD` and makes no request, so your
 auth details aren't used up: fix the fields and call `tokenize()` again with the same approval. A
 field Spreedly rejects comes back as `TOKENIZATION_FAILED` with Spreedly's `errors`.
-
-The SDK creates the payment method from your page with your signed auth details:
-
-```http
-POST https://core.spreedly.com/v1/payment_methods.json
-
-{
-  "payment_method": {
-    "email": "shopper@example.com",
-    "first_name": "Jane",
-    "last_name": "Shopper",
-    "country": "US",
-    "payment_method_type": "cash_app_pay",
-    "from": "web/fields",
-    "v": "…"
-  },
-  "environment_key": "…", "certificate_token": "…", "nonce": "…", "signature": "…", "timestamp": "…"
-}
-```
-
-The grant isn't part of this request. `from` and `v` are the SDK's integration and version tags
-(`web/fields` from Hosted Fields, `web/form` from Express Checkout), as for Google Pay.
 
 If `tokenize()` fails with `TOKENIZATION_FAILED`, the request may have used the `nonce`. Fix the
 fields Spreedly rejected, pass new auth details to `updateAuthDetails()`, and call `tokenize()`
@@ -305,9 +253,6 @@ So, on a return page:
   with the parameter still in it resumes the old request.
 - Approval arrives as usual. Call `tokenize()` with it and the restored shopper details.
 
-The SDK doesn't read `cash_request_id` itself; it refuses `beginCheckout()` because it holds an
-approval that hasn't been tokenized.
-
 #### Why this matters: the shopper comes back to your page
 
 The return page is a fresh page load whose URL and `sessionStorage` the shopper can edit, so a
@@ -351,7 +296,7 @@ checkout.on('cashAppApproved', async approved => {
   if (!error) await chargeOnServer(token, grantId);
 });
 checkout.on('tokenGenerated', () => {
-  // A card entered in the form. Not a Cash App payment method.
+  // Card token from the form
 });
 
 checkout.expressCheckout({

@@ -31,8 +31,8 @@ logged warning.
 
 #### `setup(): Promise<CashAppPaySetupResult>`
 
-Waits (up to 10 s) for the merchant-loaded Pay Kit, calls `CashApp.pay({ clientId })`, starts
-listening for Pay Kit events and emits `cashAppReady`. Resolves `{}` or `{ error }`. After a
+Waits (up to 10 s) for the merchant-loaded Pay Kit, initializes Pay Kit with your `clientId` and
+emits `cashAppReady`. Resolves `{}` or `{ error }`. After a
 success, calling it again returns the same result. After a failure (for example Pay Kit loaded
 later than 10 s), calling it again tries again.
 
@@ -79,21 +79,16 @@ that `country`, if set, is `US`. Otherwise `cashAppError` fires with `INVALID_PA
 call resolves `{ error }`, and your auth details aren't used, so you can fix the fields and call
 again with the same approval. Spreedly validates the rest: a rejected field comes back as
 `TOKENIZATION_FAILED` with Spreedly's `errors` in `details`. The top-level fields are copied
-when you call `tokenize()`, so changing them afterwards doesn't affect the request. Nested objects such as `metadata` are shared, not copied, so don't change them until `tokenize()` resolves. The
-grant is not sent to Spreedly.
+when you call `tokenize()`, so changing them afterwards doesn't affect the request. Nested objects such as `metadata` are shared, not copied, so don't change them until `tokenize()` resolves.
 
 A call made while another is still running resolves `{ error }` without a request or an event.
 After a success, calling `tokenize()` again with the same approval (a handler bound twice, a
 retry button) resolves to the same `{ token, grantId, paymentMethod }` without a request or an
 event, so one grant never creates two payment methods.
 
-`tokenize()` is separate from approval because a mobile redirect reloads your page and loses the
-shopper's form data: you restore it and, once `cashAppApproved` fires again on the return page with
-the same `grantId`, tokenize. As Cash App's documentation has you send the grant to your backend,
-you can either call `tokenize()` and then your server for the purchase, or skip it and send the
-`grantId` to your server, which creates the payment method and runs the purchase in one call. Take
-the purchase amount from your own order record, not from the page. See
-[Why `tokenize()` is a separate call](./INTEGRATION_GUIDE.md#why-tokenize-is-a-separate-call).
+You can also skip `tokenize()` and send the `grantId` to your server, which creates the payment
+method and runs the purchase in one call. Take the purchase amount from your own order record, not
+from the page. See [Two ways to charge](./INTEGRATION_GUIDE.md#two-ways-to-charge).
 
 ```javascript
 cashApp.on('cashAppApproved', async approved => {
@@ -110,8 +105,7 @@ cashApp.on('cashAppApproved', async approved => {
 
 ##### `CashAppPayTokenizeResult`
 
-The value `tokenize()` resolves to, not an event. `{ token?, grantId?, paymentMethod?, error? }`:
-the `CashAppPayTokenGeneratedEvent` fields on success, or only `error` (a message) on failure.
+What `tokenize()` resolves to: `{ token?, grantId?, paymentMethod?, error? }`: the `CashAppPayTokenGeneratedEvent` fields on success, or only `error` (a message) on failure.
 
 ##### Payment method fields
 
@@ -127,7 +121,7 @@ Spreedly's snake_case names.
 For the full list of fields, see Spreedly's
 [Create payment method](https://developer.spreedly.com/reference/create-payment-method)
 reference. `payment_method_type` is always `cash_app_pay`; a different value you pass is
-replaced. The SDK also adds its integration (`from`) and version (`v`) tags, as for Google Pay.
+replaced.
 
 #### `restart(): void`
 
@@ -185,7 +179,7 @@ Removes Pay Kit listeners and UI and drops all callbacks, including a request st
 
 `label` sets the button text: `cashAppPay` is "Cash App Pay", `cashApp` is "Cash App", `pay` is "Pay with Cash App", `buy` is "Buy with Cash App", `cashOut` is "Cash out with Cash App", `checkout` is "Checkout with Cash App", `continue` is "Continue with Cash App" and `connect` is "Connect to Cash App".
 
-`load()` rejects any other key or value. Block's Pay Kit also accepts the themes `monochromeDark`, `monochromeLight` and `green`; the SDK doesn't expose them yet.
+`load()` rejects any other key or value.
 
 ## Express Checkout
 

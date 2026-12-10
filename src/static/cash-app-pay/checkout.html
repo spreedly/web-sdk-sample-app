@@ -340,10 +340,8 @@
                 </div>
               </div>
               <p class="hint">
-                The total comes from the cart you chose on the product page and stays fixed here:
-                <code>beginCheckout()</code> runs once with it (<code>expressCheckout({ cashApp })</code>
-                inside the Express Checkout form). Pay Kit rejects an amount change once the shopper has
-                started, so to change the items go
+                The total comes from the cart you chose on the product page. Pay Kit rejects an amount
+                change once the shopper has started, so to change the items go
                 <a href="./index.html" id="cap-change-products">back to the products</a>.
               </p>
 
@@ -435,7 +433,7 @@
                     <div class="form-group">
                       <label class="form-label" for="cap-country">country</label>
                       <input type="text" id="cap-country" class="form-input" data-pm-field="country"
-                        placeholder="US (only supported value; SDK default)" autocomplete="billing country">
+                        placeholder="US" autocomplete="billing country">
                     </div>
                   </div>
                 </details>
@@ -623,7 +621,7 @@
               <code>cashAppTokenGenerated</code> (<code>token</code>, <code>grantId</code>) → purchase on
               your server. Inside Express Checkout the same steps are
               <code>expressCheckout({ cashApp })</code> and
-              <code>tokenizeCashApp()</code>. A card token from the form is not this purchase.
+              <code>tokenizeCashApp()</code>.
             </p>
           </div>
           <div class="config-section">
@@ -631,8 +629,8 @@
             <p class="hint">
               On mobile the shopper returns to this page (the <code>redirectURL</code>), and the approval
               arrives right after <code>setup()</code>; press <strong>Tokenize</strong> then. Pay Kit needs
-              an https <code>redirectURL</code> for that, so test the redirect on Heroku or through a
-              tunnel.
+              an https <code>redirectURL</code> for that, so test the redirect on an https host or
+              through a tunnel.
             </p>
           </div>
         </div>

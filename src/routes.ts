@@ -1433,7 +1433,7 @@ router.post('/apple-pay/purchase', createApplePayPurchase);
  * @swagger
  * /api/v1/cash-app-pay/config:
  *   get:
- *     description: Cash App Pay settings the demo page needs (the Pay Kit client ID and merchant ID, from CASH_APP_CLIENT_ID_NEW and CASH_APP_MERCHANT_ID_NEW). Not secret.
+ *     description: The Pay Kit client ID and scope (Cash App merchant ID) for the demo page.
  *     tags: [Cash App Pay]
  *     produces:
  *       - application/json
@@ -1447,7 +1447,7 @@ router.get('/cash-app-pay/config', getCashAppPayConfig);
  * @swagger
  * /api/v1/cash-app-pay-purchase:
  *   post:
- *     description: Purchase with a Cash App Pay payment method token on the Afterpay gateway (AFTERPAY_GATEWAY_TOKEN_NEW). Sends the Cash App grant as gateway_specific_fields.afterpay.grant_id and PUBLIC_APP_ORIGIN as popup_origin_url.
+ *     description: Purchase with a Cash App Pay payment method token on the Afterpay gateway. Sends the Cash App grant as gateway_specific_fields.afterpay.grant_id and PUBLIC_APP_ORIGIN as popup_origin_url.
  *     tags: [Cash App Pay]
  *     produces:
  *       - application/json
