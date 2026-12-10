@@ -21,6 +21,8 @@ Afterpay gateway.
 3. Gets an instance from `await SpreedlyCashAppPay.load(config)` (on the Hosted Fields bundle this
    downloads the SDK's `cashAppPay.js` chunk) with `redirectURL` set to this page, registers the
    event handlers, then calls `setup()` and `beginCheckout({ amount })` once, with the cart's total.
+   On a mobile redirect return Pay Kit reports the approval during `setup()`, so the page skips
+   `beginCheckout()` (it would fail with `UPDATE_REJECTED`) and goes straight to **Tokenize**.
    With no valid cart the page shows "Your cart is empty" and never starts Pay Kit.
 4. On `cashAppApproved` (Pay Kit's approval, unmodified) the page keeps the approval, shows the
    cashtag, grant expiry and "Generated" in place of the grant ID (the ID itself stays out of the
@@ -29,13 +31,16 @@ Afterpay gateway.
    per Spreedly field: each non-empty input under its field name (`email`, `full_name`,
    `first_name`, `last_name`, `company`, `phone_number`, the billing address fields and the
    `shipping_*` fields), and the **metadata** rows that have a key as `metadata`. The preview under
-   the inputs shows that object as you type. The SDK posts it as given, with `payment_method_type: 'cash_app_pay'` and
-   `country: 'US'`, to Spreedly's `payment_methods.json`. On `cashAppTokenGenerated` the page shows
+   the inputs shows that object as you type. `email` is required and `country` must be `US`: the SDK
+   rejects anything else with `INVALID_PAYMENT_METHOD` before sending a request. Otherwise it posts
+   the fields as given, with `payment_method_type: 'cash_app_pay'`, `country: 'US'` and its `from` /
+   `v` tags, to Spreedly's `payment_methods.json`. On `cashAppTokenGenerated` the page shows
    the token and enables **Complete purchase**, which posts
    `{ payment_method_token, grant_id, amount, currency_code, order_id? }` to
-   `POST /api/v1/cash-app-pay-purchase`. If `tokenize()` fails, the page fetches new auth details,
-   passes them to `updateAuthDetails()` and leaves **Tokenize** enabled, so you can fix a field
-   and retry with the same approval.
+   `POST /api/v1/cash-app-pay-purchase`. If `tokenize()` fails with `TOKENIZATION_FAILED`, the page
+   fetches new auth details, passes them to `updateAuthDetails()` and leaves **Tokenize** enabled,
+   so you can fix a field and retry with the same approval. After `INVALID_PAYMENT_METHOD` no
+   request was sent, so it keeps the auth details and you just fix the field.
 6. The server purchases on `AFTERPAY_GATEWAY_TOKEN_NEW` with
    `gateway_specific_fields.afterpay.{ grant_id, popup_origin_url: PUBLIC_APP_ORIGIN }`. Without
    that variable the route answers `503 {"error":"not_configured"}`.
@@ -56,9 +61,13 @@ Controls:
   purchase.
 - **Shopper, Billing address, Shipping address, metadata**: read when you press **Tokenize**, so
   you can change them after approving. Empty inputs are left out; an empty `country` lets the SDK
-  default it to `US`. Neither the page nor the SDK validates them; Spreedly does, and a rejected
-  field shows as `TOKENIZATION_FAILED` with Spreedly's reason.
+  default it to `US`. `email` is required; the SDK checks only that it is non-empty and that
+  `country` is `US` (`INVALID_PAYMENT_METHOD` otherwise). Spreedly validates the rest, and a
+  rejected field shows as `TOKENIZATION_FAILED` with Spreedly's reason.
 - **Button options**: rebuild the instance.
+- **Restart Cash App Pay**: after a decline or a failed request, starts a new request for the same
+  cart so the shopper can try again: `restart()` then `beginCheckout()` standalone,
+  `restartCashApp()` in Express Checkout (the button hides until the new request is ready).
 - **New checkout**: reloads the page as `/cash-app-pay/checkout.html?sdk=<current SDK>&cart=<same cart>`, without Cash App's `cash_request_id`, so a fresh checkout starts with the same items.
 
 Every SDK event is written to the event log.
@@ -83,7 +92,11 @@ Every SDK event is written to the event log.
   `payment_methods.json` and the purchase route, so nothing is charged. It checks the customer
   request (amount in cents, `scopeId` from the sandbox merchant ID, `redirectURL`), that approval
   alone sends nothing, the `payment_methods.json` body after **Tokenize** (the page's fields,
-  `country: US`, no grant), address and metadata inputs built into the preview and sent as given, an email the SDK doesn't validate, the
+  `country: US`, no grant), address and metadata inputs built into the preview and sent as given, an email the SDK sends without
+  checking its format, a missing email and a non-US country rejected with `INVALID_PAYMENT_METHOD`
+  and no request, the redirect return page (approval on init, no new request, one
+  `cashAppApproved`), a repeated approval, a second Tokenize after success (no second request),
+  restarting after a decline, the
   purchase body (token and `grant_id`), a Core rejection (`TOKENIZATION_FAILED`) and its retry with
   a new nonce on the same approval, decline, dismiss, failure, a read-only total with exactly one
   customer request, a reference ID change that rebuilds the request (no update call), the

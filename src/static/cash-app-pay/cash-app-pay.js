@@ -32,6 +32,8 @@ let latestMountId = 0;
 let lastApproval = null;
 let lastToken = null;
 let lastGrantId = null;
+// Code of the last cashAppError; auth details are refreshed only after TOKENIZATION_FAILED.
+let lastErrorCode = null;
 // Fixed by the cart from the product page. Pay Kit rejects an amount change once the shopper has
 // started (UPDATE_REJECTED), so this page never updates a request in place.
 let cart = {};
@@ -74,6 +76,7 @@ function initElements() {
   elements.tokenizeBtn = document.getElementById('cap-tokenize-btn');
   elements.purchaseBtn = document.getElementById('cap-purchase-btn');
   elements.newCheckoutBtn = document.getElementById('cap-new-checkout-btn');
+  elements.restartBtn = document.getElementById('cap-restart-btn');
   elements.eventLog = document.getElementById('event-log');
 }
 
@@ -305,7 +308,11 @@ function registerEvents(instance) {
 
   instance.on('cashAppDeclined', () => {
     logEvent('cashAppDeclined', 'error');
-    SpreedlyUtils.showStatus('status-message', 'Declined in Cash App. Start a new checkout to try again.', 'error');
+    SpreedlyUtils.showStatus(
+      'status-message',
+      'Declined in Cash App. Press Restart Cash App Pay to try again.',
+      'error'
+    );
   });
 
   instance.on('cashAppDismissed', () => {
@@ -314,6 +321,7 @@ function registerEvents(instance) {
   });
 
   instance.on('cashAppError', ({ code, message, details }) => {
+    lastErrorCode = code;
     const reason = details?.errors?.[0]?.message;
     const text = reason ? `${code}: ${message} (${reason})` : `${code}: ${message}`;
     logEvent(`cashAppError ${text}`, 'error');
@@ -526,6 +534,27 @@ async function mountCashAppPay() {
     return;
   }
   logEvent('setup() resolved', 'info');
+  if (lastApproval) {
+    // redirectURL page: already approved, so no beginCheckout().
+    logEvent('Approval reported on return — no beginCheckout(); press Tokenize', 'info');
+    return;
+  }
+  await beginCheckout();
+}
+
+/** Starts a new Cash App request for the same cart, e.g. after a decline. */
+async function restartCashAppPay() {
+  resetResult();
+  SpreedlyUtils.hideStatus('status-message');
+  if (placement() === 'express-checkout') {
+    if (!checkout) return;
+    checkout.restartCashApp();
+    logEvent('restartCashApp()', 'info');
+    return;
+  }
+  if (!cashAppInstance) return;
+  cashAppInstance.restart();
+  logEvent('restart()', 'info');
   await beginCheckout();
 }
 
@@ -557,13 +586,14 @@ async function tokenize() {
   if (!target || !lastApproval) return;
 
   const paymentMethod = getPaymentMethodFields();
+  lastErrorCode = null;
   SpreedlyUtils.setButtonLoading('cap-tokenize-btn', true, 'Tokenizing...');
   logEvent(`tokenize() with ${Object.keys(paymentMethod).join(', ') || 'no fields'}`, 'info');
   const { error } = inForm
     ? await target.tokenizeCashApp(lastApproval, paymentMethod)
     : await target.tokenize(lastApproval, paymentMethod);
   const stillCurrent = inForm ? target === checkout : target === cashAppInstance;
-  if (error && stillCurrent) {
+  if (error && stillCurrent && lastErrorCode === 'TOKENIZATION_FAILED') {
     elements.resultCard.classList.add('error');
     // Before re-enabling the button, so a retry never reuses the spent nonce.
     try {
@@ -645,6 +675,7 @@ function wireControls() {
   renderPaymentMethodPreview();
   elements.tokenizeBtn.addEventListener('click', tokenize);
   elements.purchaseBtn.addEventListener('click', purchase);
+  elements.restartBtn.addEventListener('click', restartCashAppPay);
   elements.newCheckoutBtn.addEventListener('click', () => {
     // Same cart, without Cash App's cash_request_id, so a fresh request starts.
     const params = new URLSearchParams({

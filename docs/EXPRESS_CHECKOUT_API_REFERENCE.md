@@ -856,7 +856,9 @@ sdk.on('ready', () => {
 
 > **restartCashApp**(): `void`
 
-Clears the current Cash App Pay request and removes the Pay Kit button. The card form stays.
+Clears the current Cash App Pay request and draws the button again for a new request, with
+the current `cashApp` amount. The button is hidden until the new request is ready, and
+removed if it can't start (`cashAppError` says why). The card form stays.
 Logs a warning and does nothing if `expressCheckout()` was never given a `cashApp` option.
 
 ##### Returns
@@ -951,7 +953,7 @@ sdk.setGooglePayTransactionInfo({
 
 #### tokenizeCashApp()
 
-> **tokenizeCashApp**(`approved`, `paymentMethod?`): `Promise`\<[`CashAppPayTokenizeResult`](#cashapppaytokenizeresult)\>
+> **tokenizeCashApp**(`approved`, `paymentMethod`): `Promise`\<[`CashAppPayTokenizeResult`](#cashapppaytokenizeresult)\>
 
 Creates a Spreedly `cash_app_pay` payment method for an approved Cash App request drawn by
 the `cashApp` option. Call it after `cashAppApproved`, with that event's payload and the
@@ -960,7 +962,8 @@ shopper's details. Same result as `SpreedlyCashAppPay.tokenize()`: emits
 or `{ error }`. The card form's fields are not used.
 
 After `TOKENIZATION_FAILED`, call `updateAuthDetails()` and then `tokenizeCashApp()` again
-with the same approval.
+with the same approval. After a success, calling it again with the same approval resolves to
+the same result without a request or an event.
 
 ##### Parameters
 
@@ -970,13 +973,14 @@ with the same approval.
 
 The `cashAppApproved` payload of the current request.
 
-###### paymentMethod?
+###### paymentMethod
 
-[`CashAppPayPaymentMethodData`](#cashapppaypaymentmethoddata) = `{}`
+[`CashAppPayPaymentMethodData`](#cashapppaypaymentmethoddata)
 
-Spreedly `payment_method` fields
-  (`email`, `first_name`, …). Sent as given. `payment_method_type` is always `cash_app_pay`,
-  and `country` defaults to `US`.
+Spreedly `payment_method` fields.
+  `email` is required; `country` must be `US` and defaults to it. Other fields (`first_name`,
+  …) are sent as given. A missing `email` or another `country` fails with
+  `INVALID_PAYMENT_METHOD` before any request. `payment_method_type` is always `cash_app_pay`.
 
 ##### Returns
 
@@ -2908,13 +2912,24 @@ Amount in the lowest currency unit (cents).
 
 ### CashAppPayPaymentMethodData
 
-> **CashAppPayPaymentMethodData** = `Record`\<`string`, `unknown`\>
+> **CashAppPayPaymentMethodData** = `Record`\<`string`, `unknown`\> & `object`
 
-Spreedly `payment_method` fields for `tokenize()`, e.g. `email`, `first_name`, `last_name`,
-`full_name`, `address1`, `city`, `state`, `zip`, `phone_number`, `metadata`. Sent to Spreedly
-as given, and Spreedly validates them. See
+Spreedly `payment_method` fields for `tokenize()`. `email` is required. `country` is `US`, the
+only supported value, and defaults to it. Other fields (`first_name`, `last_name`,
+`full_name`, `address1`, `city`, `state`, `zip`, `phone_number`, `metadata`, …) are optional
+and sent to Spreedly as given; Spreedly validates only `email` and `country`. See
 https://developer.spreedly.com/reference/create-payment-method for the full list.
-`payment_method_type` is always `cash_app_pay`, and `country` defaults to `US`.
+`payment_method_type` is always `cash_app_pay`.
+
+## Type Declaration
+
+### country?
+
+> `optional` **country?**: `"US"`
+
+### email
+
+> **email**: `string`
 
 ### CashAppPaySetupResult
 

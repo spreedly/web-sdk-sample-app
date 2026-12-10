@@ -50,11 +50,12 @@ export const cashAppPayPage = {
   /**
    * Replaces Block's Pay Kit with a synthetic window.CashApp. The real pay.js is aborted; the stub
    * records customerRequest / render / update calls in window.__cashAppStub and lets a spec fire
-   * Pay Kit events with window.__cashAppStub.emit(type, data).
+   * Pay Kit events with window.__cashAppStub.emit(type, data). `approveOnInit` reports that
+   * approval as soon as the SDK listens, as on the redirectURL page.
    */
-  installCashAppStub: async (page: Page) => {
+  installCashAppStub: async (page: Page, { approveOnInit }: { approveOnInit?: unknown } = {}) => {
     await page.route('**/kit.cash.app/**', route => route.abort());
-    await page.addInitScript(() => {
+    await page.addInitScript(approval => {
       const listeners: Record<string, Array<(data?: unknown) => void>> = {};
       const stub = {
         calls: { customerRequest: [], pay: [], render: [], restart: 0, update: [] },
@@ -67,6 +68,9 @@ export const cashAppPayPage = {
       const pay = {
         addEventListener(type: string, listener: (data?: unknown) => void) {
           listeners[type] = [...(listeners[type] || []), listener];
+          if (approval && type === 'CUSTOMER_REQUEST_APPROVED') {
+            listener(approval);
+          }
         },
         async customerRequest(request: Record<string, unknown>) {
           stub.calls.customerRequest.push(request);
@@ -103,7 +107,7 @@ export const cashAppPayPage = {
           return pay;
         },
       };
-    });
+    }, approveOnInit ?? null);
   },
 
   /**
@@ -198,6 +202,10 @@ export const cashAppPayPage = {
     await page.locator(SELECTORS.CASH_APP_PAY_STUB_BUTTON).waitFor({ state: 'visible' });
     return true;
   },
+
+  /** Event log rows that contain `text` */
+  countLogEntries: (page: Page, text: string) =>
+    page.locator('#event-log .event-log-entry', { hasText: text }).count(),
 
   getStubCalls: (page: Page) =>
     page.evaluate(() => (window as any).__cashAppStub.calls as StubState['calls']),

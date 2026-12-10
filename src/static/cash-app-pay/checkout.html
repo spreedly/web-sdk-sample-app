@@ -373,9 +373,9 @@
               <div id="cap-payment-method-fields">
                 <div class="settings-grid">
                   <div class="form-group">
-                    <label class="form-label" for="cap-email">email</label>
+                    <label class="form-label" for="cap-email">email (required)</label>
                     <input type="email" id="cap-email" class="form-input" data-pm-field="email"
-                      value="shopper@example.com" autocomplete="email">
+                      value="shopper@example.com" autocomplete="email" required aria-required="true">
                   </div>
                   <div class="form-group">
                     <label class="form-label" for="cap-full-name">full_name</label>
@@ -435,7 +435,7 @@
                     <div class="form-group">
                       <label class="form-label" for="cap-country">country</label>
                       <input type="text" id="cap-country" class="form-input" data-pm-field="country"
-                        placeholder="US (SDK default)" autocomplete="billing country">
+                        placeholder="US (only supported value; SDK default)" autocomplete="billing country">
                     </div>
                   </div>
                 </details>
@@ -497,9 +497,11 @@
               </div>
               <p class="hint">
                 Pressing <strong>Tokenize</strong> sends the non-empty fields above, exactly as previewed,
-                to <code>tokenize(approved, paymentMethod)</code>. The SDK passes them to Spreedly as given
-                (only <code>payment_method_type</code> is fixed and <code>country</code> defaults to
-                <code>US</code>), and Spreedly validates them. See
+                to <code>tokenize(approved, paymentMethod)</code>. <code>email</code> is required and
+                <code>country</code> must be <code>US</code> (the default): the SDK rejects anything else
+                with <code>INVALID_PAYMENT_METHOD</code> before any request. The other fields are passed to
+                Spreedly as given, and <code>payment_method_type</code> is always
+                <code>cash_app_pay</code>. See
                 <a href="https://developer.spreedly.com/reference/create-payment-method" target="_blank"
                   rel="noopener noreferrer">Create payment method</a> for every field.
               </p>
@@ -594,6 +596,7 @@
                 </button>
               </div>
 
+              <button type="button" id="cap-restart-btn" class="submit-btn secondary">Restart Cash App Pay</button>
               <button type="button" id="cap-new-checkout-btn" class="submit-btn secondary">New checkout</button>
               <a href="./index.html" id="cap-products-link" class="cap-link-btn"
                 style="display: inline-block; margin-top: 0.5rem;">Change products</a>

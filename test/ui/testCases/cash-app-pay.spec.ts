@@ -10,6 +10,9 @@ import {
 import { MONOREPO_URLS } from '../util/urls';
 import { SELECTORS } from '../util/test-constants';
 
+// The SDK's integration and version tags.
+const SDK_TAGS = { from: expect.stringMatching(/^web\/(fields|form)$/), v: expect.any(String) };
+
 // Pay Kit, Spreedly's payment_methods.json and the purchase route are stubbed: scanning a real QR
 // code or the mobile redirect can't run here, and nothing is charged. Those are covered by manual
 // sandbox QA (docs/cash-app-pay/DEMO_GUIDE.md).
@@ -81,6 +84,7 @@ test.describe('Cash App Pay', () => {
           first_name: 'Synthetic',
           last_name: 'Shopper',
           payment_method_type: 'cash_app_pay',
+          ...SDK_TAGS,
         },
       })
     );
@@ -136,10 +140,11 @@ test.describe('Cash App Pay', () => {
       ...expectedFields,
       country: 'US',
       payment_method_type: 'cash_app_pay',
+      ...SDK_TAGS,
     });
   });
 
-  test('does not validate the email itself', async ({ page }) => {
+  test('sends a non-empty email as given, without checking its format', async ({ page }) => {
     await page.locator(SELECTORS.CASH_APP_PAY_EMAIL).fill('not-an-email');
     await cashAppPayPage.emit(page, 'CUSTOMER_REQUEST_APPROVED', CASH_APP_SYNTHETIC_APPROVAL);
     await page.locator(SELECTORS.CASH_APP_PAY_TOKENIZE_BUTTON).click();
@@ -149,9 +154,81 @@ test.describe('Cash App Pay', () => {
     expect(paymentMethodRequests[0]?.payment_method.email).toBe('not-an-email');
   });
 
-  test('shows a decline', async ({ page }) => {
+  test('rejects a missing email before any request, and tokenizes once it is filled', async ({
+    page,
+  }) => {
+    await page.locator(SELECTORS.CASH_APP_PAY_EMAIL).fill('');
+    await cashAppPayPage.emit(page, 'CUSTOMER_REQUEST_APPROVED', CASH_APP_SYNTHETIC_APPROVAL);
+    await page.locator(SELECTORS.CASH_APP_PAY_TOKENIZE_BUTTON).click();
+
+    await expect(page.locator(SELECTORS.CASH_APP_PAY_STATUS)).toContainText(
+      'INVALID_PAYMENT_METHOD'
+    );
+    expect(paymentMethodRequests).toHaveLength(0);
+    await expect(page.locator(SELECTORS.CASH_APP_PAY_TOKENIZE_BUTTON)).toBeEnabled();
+
+    await page.locator(SELECTORS.CASH_APP_PAY_EMAIL).fill('shopper@example.com');
+    await page.locator(SELECTORS.CASH_APP_PAY_TOKENIZE_BUTTON).click();
+    await expect(page.locator(SELECTORS.CASH_APP_PAY_RESULT_TOKEN)).toHaveText(
+      CASH_APP_SYNTHETIC_TOKEN
+    );
+    expect(paymentMethodRequests).toHaveLength(1);
+  });
+
+  test('rejects a country other than US before any request', async ({ page }) => {
+    await page.locator(SELECTORS.CASH_APP_PAY_BILLING_GROUP).click();
+    await page.locator(SELECTORS.CASH_APP_PAY_COUNTRY).fill('CA');
+    await cashAppPayPage.emit(page, 'CUSTOMER_REQUEST_APPROVED', CASH_APP_SYNTHETIC_APPROVAL);
+    await page.locator(SELECTORS.CASH_APP_PAY_TOKENIZE_BUTTON).click();
+
+    await expect(page.locator(SELECTORS.CASH_APP_PAY_STATUS)).toContainText(
+      'INVALID_PAYMENT_METHOD'
+    );
+    expect(paymentMethodRequests).toHaveLength(0);
+  });
+
+  test('emits one cashAppApproved when Pay Kit repeats the approval', async ({ page }) => {
+    await cashAppPayPage.emit(page, 'CUSTOMER_REQUEST_APPROVED', CASH_APP_SYNTHETIC_APPROVAL);
+    await cashAppPayPage.emit(page, 'CUSTOMER_REQUEST_APPROVED', CASH_APP_SYNTHETIC_APPROVAL);
+
+    await expect(page.locator(SELECTORS.CASH_APP_PAY_TOKENIZE_BUTTON)).toBeEnabled();
+    expect(await cashAppPayPage.countLogEntries(page, 'cashAppApproved:')).toBe(1);
+  });
+
+  test('resolves a second tokenize() after success without a second payment method', async ({
+    page,
+  }) => {
+    await cashAppPayPage.emit(page, 'CUSTOMER_REQUEST_APPROVED', CASH_APP_SYNTHETIC_APPROVAL);
+    await page.locator(SELECTORS.CASH_APP_PAY_TOKENIZE_BUTTON).click();
+    await expect(page.locator(SELECTORS.CASH_APP_PAY_RESULT_TOKEN)).toHaveText(
+      CASH_APP_SYNTHETIC_TOKEN
+    );
+
+    // cashAppInstance is a top-level `let`, so it's reachable only from a string expression.
+    const second = await page.evaluate(
+      `cashAppInstance.tokenize(${JSON.stringify(CASH_APP_SYNTHETIC_APPROVAL)}, { email: 'a@synthetic.test' })`
+    );
+
+    expect(second).toEqual(expect.objectContaining({ token: CASH_APP_SYNTHETIC_TOKEN }));
+    expect(paymentMethodRequests).toHaveLength(1);
+    expect(await cashAppPayPage.countLogEntries(page, 'cashAppTokenGenerated')).toBe(1);
+    expect(await cashAppPayPage.countLogEntries(page, 'cashAppError')).toBe(0);
+  });
+
+  test('shows a decline, and Restart Cash App Pay starts a new request', async ({ page }) => {
     await cashAppPayPage.emit(page, 'CUSTOMER_REQUEST_DECLINED');
     await expect(page.locator(SELECTORS.CASH_APP_PAY_STATUS)).toContainText('Declined in Cash App');
+
+    await page.locator(SELECTORS.CASH_APP_PAY_RESTART_BUTTON).click();
+
+    await expect
+      .poll(async () => (await cashAppPayPage.getStubCalls(page)).customerRequest.length)
+      .toBe(2);
+    const calls = await cashAppPayPage.getStubCalls(page);
+    expect(calls.restart).toBeGreaterThanOrEqual(1);
+    expect(calls.update).toEqual([]);
+    await expect(page.locator(SELECTORS.CASH_APP_PAY_STUB_BUTTON)).toBeVisible();
+    expect(await cashAppPayPage.countLogEntries(page, 'cashAppError')).toBe(0);
   });
 
   test('shows a dismissal', async ({ page }) => {
@@ -194,6 +271,58 @@ test.describe('Cash App Pay', () => {
         referenceId: 'order-1001',
       })
     );
+  });
+});
+
+test.describe('Cash App Pay — redirectURL return page', () => {
+  test('tokenizes the approval Pay Kit reports on init, without a new request', async ({ page }) => {
+    await cashAppPayPage.installCashAppStub(page, { approveOnInit: CASH_APP_SYNTHETIC_APPROVAL });
+    await cashAppPayPage.mockServerRoutes(page);
+    const paymentMethodRequests = cashAppPayPage.capturePaymentMethodRequests(page);
+    await page.goto(
+      `${MONOREPO_URLS.CASH_APP_PAY_CHECKOUT}?sdk=hosted-fields&cart=prod_1:1&placement=standalone&cash_request_id=GRR_SYNTHETIC`
+    );
+    const workspace = page.locator(`${SELECTORS.CASH_APP_PAY_WORKSPACE}:not(.hidden)`);
+    const errorState = page.locator(`${SELECTORS.CASH_APP_PAY_ERROR_STATE}:not(.hidden)`);
+    await workspace.or(errorState).waitFor({ state: 'visible' });
+    test.skip(await errorState.isVisible(), 'The loaded SDK build has no SpreedlyCashAppPay yet');
+
+    await expect(page.locator(SELECTORS.CASH_APP_PAY_TOKENIZE_BUTTON)).toBeEnabled();
+    const calls = await cashAppPayPage.getStubCalls(page);
+    expect(calls.customerRequest).toEqual([]);
+    expect(calls.render).toEqual([]);
+    expect(await cashAppPayPage.countLogEntries(page, 'cashAppApproved:')).toBe(1);
+    expect(await cashAppPayPage.countLogEntries(page, 'cashAppError')).toBe(0);
+
+    await page.locator(SELECTORS.CASH_APP_PAY_TOKENIZE_BUTTON).click();
+    await expect(page.locator(SELECTORS.CASH_APP_PAY_RESULT_TOKEN)).toHaveText(
+      CASH_APP_SYNTHETIC_TOKEN
+    );
+    expect(paymentMethodRequests).toHaveLength(1);
+  });
+});
+
+test.describe('Cash App Pay — Express Checkout wallet row', () => {
+  test('restartCashApp() draws the button again for a new request', async ({ page }) => {
+    await cashAppPayPage.installCashAppStub(page);
+    await cashAppPayPage.mockServerRoutes(page);
+    await page.goto(`${MONOREPO_URLS.CASH_APP_PAY_CHECKOUT}?sdk=express-checkout&cart=prod_1:1`);
+    const workspace = page.locator(`${SELECTORS.CASH_APP_PAY_WORKSPACE}:not(.hidden)`);
+    const errorState = page.locator(`${SELECTORS.CASH_APP_PAY_ERROR_STATE}:not(.hidden)`);
+    await workspace.or(errorState).waitFor({ state: 'visible' });
+    test.skip(await errorState.isVisible(), 'The loaded SDK build has no SpreedlyCashAppPay yet');
+    const stubButton = page.locator(SELECTORS.CASH_APP_PAY_STUB_BUTTON);
+    await expect(stubButton).toBeVisible();
+    await expect.poll(() => cashAppPayPage.countLogEntries(page, 'cashAppReady')).toBe(1);
+
+    await cashAppPayPage.emit(page, 'CUSTOMER_REQUEST_DECLINED');
+    await page.locator(SELECTORS.CASH_APP_PAY_RESTART_BUTTON).click();
+
+    await expect
+      .poll(async () => (await cashAppPayPage.getStubCalls(page)).customerRequest.length)
+      .toBe(2);
+    await expect(stubButton).toBeVisible();
+    expect(await cashAppPayPage.countLogEntries(page, 'cashAppError')).toBe(0);
   });
 });
 

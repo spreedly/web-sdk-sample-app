@@ -3699,13 +3699,24 @@ Amount in the lowest currency unit (cents).
 
 ### CashAppPayPaymentMethodData
 
-> **CashAppPayPaymentMethodData** = `Record`\<`string`, `unknown`\>
+> **CashAppPayPaymentMethodData** = `Record`\<`string`, `unknown`\> & `object`
 
-Spreedly `payment_method` fields for `tokenize()`, e.g. `email`, `first_name`, `last_name`,
-`full_name`, `address1`, `city`, `state`, `zip`, `phone_number`, `metadata`. Sent to Spreedly
-as given, and Spreedly validates them. See
+Spreedly `payment_method` fields for `tokenize()`. `email` is required. `country` is `US`, the
+only supported value, and defaults to it. Other fields (`first_name`, `last_name`,
+`full_name`, `address1`, `city`, `state`, `zip`, `phone_number`, `metadata`, …) are optional
+and sent to Spreedly as given; Spreedly validates only `email` and `country`. See
 https://developer.spreedly.com/reference/create-payment-method for the full list.
-`payment_method_type` is always `cash_app_pay`, and `country` defaults to `US`.
+`payment_method_type` is always `cash_app_pay`.
+
+## Type Declaration
+
+### country?
+
+> `optional` **country?**: `"US"`
+
+### email
+
+> **email**: `string`
 
 ### CashAppPaySetupResult
 
