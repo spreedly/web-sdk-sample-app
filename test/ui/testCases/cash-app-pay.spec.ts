@@ -27,8 +27,7 @@ test.describe('Cash App Pay', () => {
     await landingPage.clickOnCashAppPayButton(page);
     await cashAppPayPage.addProductAndProceed(page);
     await cashAppPayPage.forceStandalone(page);
-    const ready = await cashAppPayPage.waitForDemo(page);
-    test.skip(!ready, 'The loaded SDK build has no SpreedlyCashAppPay yet');
+    cashAppPayPage.requireSdk(await cashAppPayPage.waitForDemo(page));
   });
 
   test('initializes Pay Kit and sends the customer request in cents', async ({ page }) => {
@@ -282,10 +281,7 @@ test.describe('Cash App Pay — redirectURL return page', () => {
     await page.goto(
       `${MONOREPO_URLS.CASH_APP_PAY_CHECKOUT}?sdk=hosted-fields&cart=prod_1:1&placement=standalone&cash_request_id=GRR_SYNTHETIC`
     );
-    const workspace = page.locator(`${SELECTORS.CASH_APP_PAY_WORKSPACE}:not(.hidden)`);
-    const errorState = page.locator(`${SELECTORS.CASH_APP_PAY_ERROR_STATE}:not(.hidden)`);
-    await workspace.or(errorState).waitFor({ state: 'visible' });
-    test.skip(await errorState.isVisible(), 'The loaded SDK build has no SpreedlyCashAppPay yet');
+    cashAppPayPage.requireSdk(await cashAppPayPage.waitForPage(page));
 
     await expect(page.locator(SELECTORS.CASH_APP_PAY_TOKENIZE_BUTTON)).toBeEnabled();
     const calls = await cashAppPayPage.getStubCalls(page);
@@ -299,6 +295,54 @@ test.describe('Cash App Pay — redirectURL return page', () => {
       CASH_APP_SYNTHETIC_TOKEN
     );
     expect(paymentMethodRequests).toHaveLength(1);
+
+    // A request started from the return page must not carry the old cash_request_id.
+    await page.locator(SELECTORS.CASH_APP_PAY_RESTART_BUTTON).click();
+    await expect
+      .poll(async () => (await cashAppPayPage.getStubCalls(page)).customerRequest.length)
+      .toBe(1);
+    const [request] = (await cashAppPayPage.getStubCalls(page)).customerRequest;
+    expect(String(request?.redirectURL)).toContain('cart=prod_1%3A1');
+    expect(String(request?.redirectURL)).not.toContain('cash_request_id');
+  });
+
+  test('tokenizes the approval in Express Checkout placement, without a new request', async ({
+    page,
+  }) => {
+    await cashAppPayPage.installCashAppStub(page, { approveOnInit: CASH_APP_SYNTHETIC_APPROVAL });
+    await cashAppPayPage.mockServerRoutes(page);
+    const paymentMethodRequests = cashAppPayPage.capturePaymentMethodRequests(page);
+    await page.goto(
+      `${MONOREPO_URLS.CASH_APP_PAY_CHECKOUT}?sdk=express-checkout&cart=prod_1:1&cash_request_id=GRR_SYNTHETIC`
+    );
+    cashAppPayPage.requireSdk(await cashAppPayPage.waitForPage(page));
+
+    await expect(page.locator(SELECTORS.CASH_APP_PAY_TOKENIZE_BUTTON)).toBeEnabled();
+    const calls = await cashAppPayPage.getStubCalls(page);
+    expect(calls.customerRequest).toEqual([]);
+    expect(calls.render).toEqual([]);
+
+    await page.locator(SELECTORS.CASH_APP_PAY_TOKENIZE_BUTTON).click();
+    await expect(page.locator(SELECTORS.CASH_APP_PAY_RESULT_TOKEN)).toHaveText(
+      CASH_APP_SYNTHETIC_TOKEN
+    );
+    expect(paymentMethodRequests).toHaveLength(1);
+  });
+
+  test('New checkout reloads the same cart without cash_request_id', async ({ page }) => {
+    await cashAppPayPage.installCashAppStub(page, { approveOnInit: CASH_APP_SYNTHETIC_APPROVAL });
+    await cashAppPayPage.mockServerRoutes(page);
+    await page.goto(
+      `${MONOREPO_URLS.CASH_APP_PAY_CHECKOUT}?sdk=hosted-fields&cart=prod_1:2&placement=standalone&cash_request_id=GRR_SYNTHETIC`
+    );
+    cashAppPayPage.requireSdk(await cashAppPayPage.waitForPage(page));
+
+    await page.locator(SELECTORS.CASH_APP_PAY_NEW_CHECKOUT_BUTTON).click();
+    await page.waitForURL(url => !url.searchParams.has('cash_request_id'));
+    const url = new URL(page.url());
+    expect(url.pathname).toBe(MONOREPO_URLS.CASH_APP_PAY_CHECKOUT);
+    expect(url.searchParams.get('cart')).toBe('prod_1:2');
+    expect(url.searchParams.get('sdk')).toBe('hosted-fields');
   });
 });
 
@@ -307,10 +351,7 @@ test.describe('Cash App Pay — Express Checkout wallet row', () => {
     await cashAppPayPage.installCashAppStub(page);
     await cashAppPayPage.mockServerRoutes(page);
     await page.goto(`${MONOREPO_URLS.CASH_APP_PAY_CHECKOUT}?sdk=express-checkout&cart=prod_1:1`);
-    const workspace = page.locator(`${SELECTORS.CASH_APP_PAY_WORKSPACE}:not(.hidden)`);
-    const errorState = page.locator(`${SELECTORS.CASH_APP_PAY_ERROR_STATE}:not(.hidden)`);
-    await workspace.or(errorState).waitFor({ state: 'visible' });
-    test.skip(await errorState.isVisible(), 'The loaded SDK build has no SpreedlyCashAppPay yet');
+    cashAppPayPage.requireSdk(await cashAppPayPage.waitForPage(page));
     const stubButton = page.locator(SELECTORS.CASH_APP_PAY_STUB_BUTTON);
     await expect(stubButton).toBeVisible();
     await expect.poll(() => cashAppPayPage.countLogEntries(page, 'cashAppReady')).toBe(1);
@@ -369,8 +410,7 @@ test.describe('Cash App Pay — Spreedly rejects the payment method', () => {
     await landingPage.clickOnCashAppPayButton(page);
     await cashAppPayPage.addProductAndProceed(page);
     await cashAppPayPage.forceStandalone(page);
-    const ready = await cashAppPayPage.waitForDemo(page);
-    test.skip(!ready, 'The loaded SDK build has no SpreedlyCashAppPay yet');
+    cashAppPayPage.requireSdk(await cashAppPayPage.waitForDemo(page));
 
     await cashAppPayPage.emit(page, 'CUSTOMER_REQUEST_APPROVED', CASH_APP_SYNTHETIC_APPROVAL);
     await page.locator(SELECTORS.CASH_APP_PAY_TOKENIZE_BUTTON).click();

@@ -108,8 +108,9 @@ The SDK then emits `cashAppApproved` with Pay Kit's approval object. The grant I
 at `approved.grants.payment.grantId`, and the grant expires at `approved.grants.payment.expiresAt`.
 The SDK doesn't create a payment method yet.
 
-If the shopper declines instead (`cashAppDeclined`), or the request fails (`cashAppError` with
-`CUSTOMER_REQUEST_FAILED`), call `beginCheckout()` again to let them retry: the SDK clears the
+If the shopper declines instead (`cashAppDeclined`), the button is removed. After a decline, or if
+the request fails (`cashAppError` with `CUSTOMER_REQUEST_FAILED`), call `beginCheckout()` again to
+let them retry: the SDK clears the
 finished request and creates a new one, so you don't need `restart()` first. If they close the QR
 code (`cashAppDismissed`), the request is still open and the button still works.
 
@@ -333,7 +334,7 @@ Pay button, then the one divider.
 | Method | What it does |
 |--------|----------------|
 | `tokenizeCashApp(approved, paymentMethod)` | Same as [`tokenize()`](#5-tokenize). The card form's fields are not used. With no Cash App Pay instance (no `cashApp` option, or it was disabled), it resolves `{ error }` and fires `cashAppError` with `DEVELOPER_ERROR`. |
-| `restartCashApp()` | Clears the current request and draws the button again for a new one, with the current `cashApp` amount. The button is hidden until the new request is ready and removed (with `cashAppError`) if it can't start. The card form stays. Ignored, with a warning, while the button is still being set up. For example, call it on `cashAppDeclined` to let the shopper try again. |
+| `restartCashApp()` | Clears the current request and draws the button again for a new one, with the current `cashApp` amount. The button is hidden until the new request is ready and removed (with `cashAppError`) if it can't start. The card form stays. Ignored, with a warning, while the button is still being set up. A decline hides the button until you call it, so call it on `cashAppDeclined` to let the shopper try again. |
 | `updateAuthDetails(authDetails)` | Replaces the auth details of the card form and the Cash App Pay button together. Call it after `TOKENIZATION_FAILED`, then `tokenizeCashApp()` again with the same approval. |
 
 An invalid `cashApp` option does not throw. The card form still mounts, and `cashAppError` fires

@@ -208,7 +208,7 @@ the card form with it.
 | `cashAppReady` | — | `setup()` succeeded. In Express Checkout: the button is visible (or, on the `redirectURL` page, setup succeeded). |
 | `cashAppApproved` | [`CashAppPayApprovedEvent`](#cashapppayapprovedevent) | The shopper approved in Cash App. Call `tokenize()` next. |
 | `cashAppTokenGenerated` | [`CashAppPayTokenGeneratedEvent`](#cashapppaytokengeneratedevent) | `tokenize()` created a Spreedly payment method. |
-| `cashAppDeclined` | — | The shopper declined in Cash App. |
+| `cashAppDeclined` | — | The shopper declined in Cash App. The button is removed; call `beginCheckout()` (Express Checkout: `restartCashApp()`) to draw it again. |
 | `cashAppDismissed` | — | The shopper closed the QR code / Pay Kit UI. |
 | `cashAppError` | [`CashAppPayError`](#cashapppayerror) | Any failure. |
 

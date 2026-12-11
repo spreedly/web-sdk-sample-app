@@ -1,8 +1,6 @@
 /**
  * Cash App Pay Demo (checkout page)
- * Opened from the product page (index.html) with ?cart=; the total is priced from products.js and
- * fixed for the whole checkout, because Pay Kit rejects an amount change once the shopper has
- * started (UPDATE_REJECTED).
+ * Opened from the product page (index.html) with ?cart=; the total is priced from products.js.
  *
  * Uses `await SpreedlyCashAppPay.load(config)` with the merchant-loaded Pay Kit script.
  *
@@ -222,7 +220,10 @@ function getButtonOptions() {
 
 /** This page, so a mobile shopper comes back here and the approval is picked up after setup() */
 function getRedirectURL() {
-  return `${window.location.origin}${window.location.pathname}${window.location.search}`;
+  const url = new URL(window.location.href);
+  url.searchParams.delete('cash_request_id');
+  url.hash = '';
+  return url.toString();
 }
 
 /** Signed auth details are single-use per checkout, so every new instance fetches fresh ones */
@@ -579,7 +580,6 @@ async function tokenize() {
 function purchaseErrorMessage(error) {
   return (
     error?.error ||
-    error?.transaction?.message ||
     error?.errors?.[0]?.message ||
     error?.message ||
     'Purchase failed'
@@ -591,14 +591,14 @@ async function purchase() {
   const amount = getAmountCents();
   SpreedlyUtils.setButtonLoading('cap-purchase-btn', true);
   try {
-    const { success, transaction } = await SpreedlyUtils.createCashAppPayPurchase({
+    const transaction = await SpreedlyUtils.createCashAppPayPurchase({
       amount,
       grantId: lastGrantId,
       orderId: getReferenceId(),
       paymentMethodToken: lastToken,
     });
-    if (!success) {
-      throw { error: transaction?.message || `Purchase ${transaction?.state || 'failed'}` };
+    if (!transaction.succeeded) {
+      throw { error: transaction.message || `Purchase ${transaction.state || 'failed'}` };
     }
     logEvent(`Purchase ${transaction.state}: ${transaction.token}`, 'success');
     elements.resultTransaction.textContent = `${transaction.token} · ${transaction.state}`;
@@ -684,9 +684,7 @@ async function init() {
     return;
   }
   if (!configured) {
-    showFatalError(
-      'This server has no Cash App Pay settings. Set CASH_APP_CLIENT_ID_NEW and CASH_APP_MERCHANT_ID_NEW.'
-    );
+    showFatalError('The server has no Pay Kit client ID and scope configured.');
     return;
   }
 

@@ -157,6 +157,7 @@ export const SELECTORS = {
   CASH_APP_PAY_RESULT_TRANSACTION: '#result-transaction',
   CASH_APP_PAY_PURCHASE_BUTTON: '#cap-purchase-btn',
   CASH_APP_PAY_RESTART_BUTTON: '#cap-restart-btn',
+  CASH_APP_PAY_NEW_CHECKOUT_BUTTON: '#cap-new-checkout-btn',
   CASH_APP_PAY_COUNTRY: '#cap-country',
   CASH_APP_PAY_BILLING_GROUP: '#cap-billing-group > summary',
   CASH_APP_PAY_STATUS: '#status-message',

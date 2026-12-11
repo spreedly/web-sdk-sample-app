@@ -28,7 +28,10 @@ on its Afterpay gateway.
    details to `updateAuthDetails()`, so you can fix a field and retry with the same approval.
 6. **Complete purchase** posts `{ payment_method_token, grant_id, amount, currency_code, order_id? }`
    to `POST /api/v1/cash-app-pay-purchase`. The server purchases on its Afterpay gateway with
-   `gateway_specific_fields.afterpay.{ grant_id, popup_origin_url }`.
+   `gateway_specific_fields.afterpay.{ grant_id, popup_origin_url }` and returns only the
+   transaction's `succeeded`, `token`, `state`, `message` and `amount`. The page sends the amount,
+   so the server refuses more than $205.00 (the largest cart). Your server should price the order
+   itself.
 
 Controls:
 

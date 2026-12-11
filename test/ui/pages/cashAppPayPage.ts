@@ -1,7 +1,7 @@
-import { expect, Page, Route } from '@playwright/test';
+import { expect, Page, Route, test } from '@playwright/test';
 import { SELECTORS } from '../util/test-constants';
 
-// Sandbox identifiers inlined in src/static/cash-app-pay/cash-app-pay.js.
+// Sandbox identifiers the server returns from GET /api/v1/cash-app-pay/config.
 export const CASH_APP_SANDBOX = {
   merchantId: 'MMI_9n4inqf7blklgqhktm6oqvuw8',
   clientId: 'CAS-CI_AFTERPAY',
@@ -151,14 +151,11 @@ export const cashAppPayPage = {
       if (route.request().method() === 'OPTIONS') return preflight(route);
       const body = route.request().postDataJSON();
       return json(route, 200, {
-        success: true,
-        transaction: {
-          amount: body.amount,
-          currency_code: body.currency_code,
-          state: 'succeeded',
-          succeeded: true,
-          token: 'SyntheticPurchase',
-        },
+        amount: body.amount,
+        message: 'Succeeded!',
+        state: 'succeeded',
+        succeeded: true,
+        token: 'SyntheticPurchase',
       });
     });
   },
@@ -185,22 +182,36 @@ export const cashAppPayPage = {
     await page.goto(url.toString());
   },
 
-  /** Resolves true once the demo is ready, false when this SDK build has no SpreedlyCashAppPay */
-  waitForDemo: async (page: Page): Promise<boolean> => {
-    const error = page.locator(SELECTORS.CASH_APP_PAY_ERROR_STATE);
+  /** Waits for the checkout page; resolves false when the loaded SDK build has no SpreedlyCashAppPay */
+  waitForPage: async (page: Page): Promise<boolean> => {
+    const error = page.locator(`${SELECTORS.CASH_APP_PAY_ERROR_STATE}:not(.hidden)`);
     // Both cards start hidden; wait for whichever the page reveals.
     await page
-      .locator(
-        `${SELECTORS.CASH_APP_PAY_WORKSPACE}:not(.hidden), ${SELECTORS.CASH_APP_PAY_ERROR_STATE}:not(.hidden)`
-      )
+      .locator(`${SELECTORS.CASH_APP_PAY_WORKSPACE}:not(.hidden)`)
+      .or(error)
       .waitFor({ state: 'visible' });
     if (await error.isVisible()) {
-      const text = (await error.textContent()) || '';
-      if (text.includes('SpreedlyCashAppPay')) return false;
-      throw new Error(`Cash App Pay demo failed to load: ${text.trim()}`);
+      throw new Error(`Cash App Pay demo failed to load: ${((await error.textContent()) || '').trim()}`);
     }
-    await page.locator(SELECTORS.CASH_APP_PAY_STUB_BUTTON).waitFor({ state: 'visible' });
-    return true;
+    return page.evaluate(() => typeof (window as any).SpreedlyCashAppPay?.load === 'function');
+  },
+
+  /** Also waits for the button when the SDK build has SpreedlyCashAppPay */
+  waitForDemo: async (page: Page): Promise<boolean> => {
+    const ready = await cashAppPayPage.waitForPage(page);
+    if (ready) {
+      await page.locator(SELECTORS.CASH_APP_PAY_STUB_BUTTON).waitFor({ state: 'visible' });
+    }
+    return ready;
+  },
+
+  /** Skips without SpreedlyCashAppPay; with EXPECT_CASH_APP_SDK=true the test fails instead. */
+  requireSdk: (ready: boolean) => {
+    if (process.env.EXPECT_CASH_APP_SDK === 'true') {
+      expect(ready, 'The loaded SDK build has no SpreedlyCashAppPay').toBe(true);
+      return;
+    }
+    test.skip(!ready, 'The loaded SDK build has no SpreedlyCashAppPay');
   },
 
   /** Event log rows that contain `text` */
@@ -216,8 +227,4 @@ export const cashAppPayPage = {
       data,
     ] as const),
 
-  setUpdateResult: (page: Page, result: boolean) =>
-    page.evaluate(value => {
-      (window as any).__cashAppStub.updateResult = value;
-    }, result),
 };
