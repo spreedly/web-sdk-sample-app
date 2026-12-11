@@ -128,7 +128,7 @@ replaced.
 Clears the current customer request and the Pay Kit UI so `beginCheckout()` can start a new one.
 The previous approval can't be tokenized afterwards. While the first `beginCheckout()` is still
 creating the request, `restart()` logs a warning and does nothing; call it after that
-`beginCheckout()` resolves.
+`beginCheckout()` resolves, or call `destroy()` if you no longer need the instance.
 
 #### `updateAuthDetails(authDetails): void`
 
