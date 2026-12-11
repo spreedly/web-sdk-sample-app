@@ -55,3 +55,24 @@ test('no path is claimed by two entries', async ({ request }) => {
   );
   expect(new Set(paths).size).toBe(paths.length);
 });
+
+// The Swift and Objective-C demo apps each get their own return paths. If both apps claimed the
+// same path, iOS would open only one of them, and a payment started in the other would never
+// return to it.
+test('each iOS demo app opens only from its own PayPal paths', async ({
+  request,
+}) => {
+  const details = await fetchDetails(request);
+  const pathsFor = (appID: string): string[] => {
+    const entries = details.filter(d => d.appIDs.includes(appID));
+    expect(entries).toHaveLength(1);
+    expect(entries[0]?.appIDs).toEqual([appID]);
+    return (entries[0]?.components ?? []).map(c => c['/']).sort();
+  };
+  expect(
+    pathsFor('U3MS36UDEL.com.spreedly-example.sdk.SpreedlySDKExample')
+  ).toEqual(['/paypal-ppcp-cancel', '/paypal-ppcp-return']);
+  expect(
+    pathsFor('U3MS36UDEL.com.spreedly.example.SpreedlySDKExampleObjectiveC')
+  ).toEqual(['/objc/paypal-ppcp-cancel', '/objc/paypal-ppcp-return']);
+});

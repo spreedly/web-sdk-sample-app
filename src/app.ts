@@ -13,6 +13,10 @@ import {
   getAppleAppSiteAssociation,
   getAssetLinks,
 } from './controllers/well-known';
+import {
+  ALL_PPCP_RETURN_PATHS,
+  servePPCPReturnPage,
+} from './controllers/ppcp-return';
 import { corsMiddleware } from './middlewares/corsMiddleware';
 import { httpsMiddleware } from './middlewares/httpsMiddleware';
 import { createEdgeGuard } from './middlewares/edgeGuardMiddleware';
@@ -95,6 +99,9 @@ app.get(
 // no extension, so static would not send application/json.
 app.get('/.well-known/apple-app-site-association', getAppleAppSiteAssociation);
 app.get('/.well-known/assetlinks.json', getAssetLinks);
+// What the browser shows if it loads an iOS demo app's PayPal / Venmo return URL instead of
+// opening the app. Text only: no redirect to the app's custom scheme, which would prompt.
+app.get(ALL_PPCP_RETURN_PATHS, servePPCPReturnPage);
 
 app.get('/shared/utils.js', serveSharedUtils);
 
