@@ -108,6 +108,11 @@ Do not reintroduce `POST /api/v1/payment_methods` as a forwarder to
   React Native example app has its own entry under `/rn/`, so no path is claimed by two apps. Don't
   edit them without telling those teams: a wrong app ID or path silently stops the app opening.
   Both stay outside the staging login (`OPEN_PATHS` in `basicAuthMiddleware.ts`).
+- **iOS PayPal / Venmo return pages** (`src/controllers/ppcp-return.ts`): the Swift demo returns on
+  `/paypal-ppcp-return` / `-cancel`, the Objective-C demo on `/objc/paypal-ppcp-return` / `-cancel`
+  (separate AASA entries, so iOS never opens the other app). They are Universal Links; the page only
+  shows if iOS keeps the link in the browser. It is text only: never redirect or link to the app's
+  custom scheme, which makes iOS ask "Open in app?". Outside the staging login.
 
 ## Flows (landing page `src/static/index.html`; `?sdk=hosted-fields|express-checkout` threads through URLs)
 

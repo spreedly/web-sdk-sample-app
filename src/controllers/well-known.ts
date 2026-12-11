@@ -12,13 +12,17 @@ const APPLE_APP_SITE_ASSOCIATION = `{
   "applinks": {
     "details": [
       {
-        "appIDs": [
-          "U3MS36UDEL.com.spreedly-example.sdk.SpreedlySDKExample",
-          "U3MS36UDEL.com.spreedly.example.SpreedlySDKExampleObjectiveC"
-        ],
+        "appIDs": ["U3MS36UDEL.com.spreedly-example.sdk.SpreedlySDKExample"],
         "components": [
-          { "/": "/paypal-ppcp-return", "comment": "PayPal return for the iOS demo apps" },
-          { "/": "/paypal-ppcp-cancel", "comment": "PayPal cancel for the iOS demo apps" }
+          { "/": "/paypal-ppcp-return", "comment": "PayPal return for the iOS Swift demo app" },
+          { "/": "/paypal-ppcp-cancel", "comment": "PayPal cancel for the iOS Swift demo app" }
+        ]
+      },
+      {
+        "appIDs": ["U3MS36UDEL.com.spreedly.example.SpreedlySDKExampleObjectiveC"],
+        "components": [
+          { "/": "/objc/paypal-ppcp-return", "comment": "PayPal return for the iOS Objective-C demo app" },
+          { "/": "/objc/paypal-ppcp-cancel", "comment": "PayPal cancel for the iOS Objective-C demo app" }
         ]
       },
       {
