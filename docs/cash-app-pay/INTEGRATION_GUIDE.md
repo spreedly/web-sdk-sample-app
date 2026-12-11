@@ -333,7 +333,7 @@ Pay button, then the one divider.
 | Method | What it does |
 |--------|----------------|
 | `tokenizeCashApp(approved, paymentMethod)` | Same as [`tokenize()`](#5-tokenize). The card form's fields are not used. With no Cash App Pay instance (no `cashApp` option, or it was disabled), it resolves `{ error }` and fires `cashAppError` with `DEVELOPER_ERROR`. |
-| `restartCashApp()` | Clears the current request and draws the button again for a new one, with the current `cashApp` amount. The button is hidden until the new request is ready and removed (with `cashAppError`) if it can't start. The card form stays. For example, call it on `cashAppDeclined` to let the shopper try again. |
+| `restartCashApp()` | Clears the current request and draws the button again for a new one, with the current `cashApp` amount. The button is hidden until the new request is ready and removed (with `cashAppError`) if it can't start. The card form stays. Ignored, with a warning, while the button is still being set up. For example, call it on `cashAppDeclined` to let the shopper try again. |
 | `updateAuthDetails(authDetails)` | Replaces the auth details of the card form and the Cash App Pay button together. Call it after `TOKENIZATION_FAILED`, then `tokenizeCashApp()` again with the same approval. |
 
 An invalid `cashApp` option does not throw. The card form still mounts, and `cashAppError` fires
@@ -369,8 +369,8 @@ apply to it and SRI is not an option. See
 
 `cashAppError` carries `{ code, message, details? }`. Methods also return `{ error?: string }`.
 A few results come back as `{ error }` without `cashAppError`, because nothing failed: a
-`tokenize()` while another is running, a `beginCheckout()` superseded by `restart()`, and any call
-after `destroy()`.
+`tokenize()` while another is running, and any call after `destroy()`. A `restart()` while the
+first `beginCheckout()` is still creating the request is ignored with a console warning.
 
 | Code | Meaning |
 |------|---------|

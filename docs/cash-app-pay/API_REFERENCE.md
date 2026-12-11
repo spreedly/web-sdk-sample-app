@@ -126,8 +126,9 @@ replaced.
 #### `restart(): void`
 
 Clears the current customer request and the Pay Kit UI so `beginCheckout()` can start a new one.
-The previous approval can't be tokenized afterwards. A `beginCheckout()` still creating a request
-when you call it resolves `{ error }` without an event, and its request is dropped.
+The previous approval can't be tokenized afterwards. While the first `beginCheckout()` is still
+creating the request, `restart()` logs a warning and does nothing; call it after that
+`beginCheckout()` resolves.
 
 #### `updateAuthDetails(authDetails): void`
 
@@ -189,9 +190,9 @@ class, fired on the Express Checkout instance. Card tokens still arrive on `toke
 
 | Method | Behavior |
 |--------|----------|
-| `expressCheckout({ cashApp })` | `ExpressCheckoutCashAppConfig`: a [`CashAppPayConfig`](#cashapppayconfig) without `authDetails` or `renderTarget`. `amount` (cents) is required. `currency` is `'USD'` when set. `button.width` defaults to `'full'`. Embedded mode only (`parentContainerId`): draws a wallet row above the iframe (the Pay Kit button, then a divider), shown once the button has rendered; `cashAppReady` fires then. On the `redirectURL` page, where Pay Kit reports the approval during setup, no button is drawn: `cashAppApproved` and `cashAppReady` fire, and you call `tokenizeCashApp()`. Dialog mode opens the card form without the row. An invalid option and dialog mode do not throw: the form mounts without the button, and `cashAppError` fires with `DEVELOPER_ERROR`. |
+| `expressCheckout({ cashApp })` | `ExpressCheckoutCashAppConfig`: a [`CashAppPayConfig`](#cashapppayconfig) without `authDetails` or `renderTarget`. `amount` (cents) is required. `currency` is `'USD'` when set. `button.width` defaults to `'full'`. Embedded mode only (`parentContainerId`): draws a wallet row above the iframe (the Pay Kit button, then a divider), shown once the button has rendered; `cashAppReady` fires then. On the `redirectURL` page, where Pay Kit reports the approval during or right after setup, no button is drawn: `cashAppApproved` and `cashAppReady` fire, and you call `tokenizeCashApp()`. Dialog mode opens the card form without the row. An invalid option and dialog mode do not throw: the form mounts without the button, and `cashAppError` fires with `DEVELOPER_ERROR`. |
 | `tokenizeCashApp(approved, paymentMethod)` | Same as [`tokenize()`](#tokenizeapproved-paymentmethod-promisecashapppaytokenizeresult). Resolves to `{ token, grantId, paymentMethod }` or `{ error }`. With no Cash App Pay instance (no `cashApp` option, or it was disabled), it resolves `{ error }` and fires `cashAppError` with `DEVELOPER_ERROR`. |
-| `restartCashApp()` | Clears the current request and draws the button again for a new one with the current `cashApp` amount. The button is hidden until the new request is ready, and removed (with `cashAppError`) if it can't start. The card form stays. Logs a warning and does nothing without a `cashApp` option. |
+| `restartCashApp()` | Clears the current request and draws the button again for a new one with the current `cashApp` amount. The button is hidden until the new request is ready, and removed (with `cashAppError`) if it can't start. The card form stays. Logs a warning and does nothing without a `cashApp` option, or while the button is still being set up (by `expressCheckout()` or an earlier `restartCashApp()`). |
 | `updateAuthDetails(authDetails)` | Replaces the auth details of the card form and the Cash App Pay button together, and those used by the next `expressCheckout()` call. Call it after `cashAppError` with `TOKENIZATION_FAILED`. Throws if a field is missing or `environment_key` / `certificate_token` changed. |
 | `close()` / `destroy()` | Removes the form and the wallet row and destroys the Cash App Pay button. The Cash App Pay request is cleared even when the container is already gone (for example after a single-page app unmounted it), so a later QR approval doesn't reach your page. |
 

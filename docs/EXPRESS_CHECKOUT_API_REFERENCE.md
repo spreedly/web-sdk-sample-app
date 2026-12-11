@@ -858,7 +858,8 @@ sdk.on('ready', () => {
 Clears the current Cash App Pay request and draws the button again for a new request, with
 the current `cashApp` amount. The button is hidden until the new request is ready, and
 removed if it can't start (`cashAppError` says why). The card form stays.
-Logs a warning and does nothing if `expressCheckout()` was never given a `cashApp` option.
+Logs a warning and does nothing if `expressCheckout()` was never given a `cashApp` option, or
+while the button is still being set up, by `expressCheckout()` or an earlier `restartCashApp()`.
 
 ##### Returns
 
