@@ -50,17 +50,3 @@ Controls:
   so a fresh checkout starts.
 
 Every SDK event is written to the event log.
-
-## Running the demo locally
-
-1. In `.env`, set `AFTERPAY_GATEWAY_TOKEN_NEW` to an Afterpay gateway in the same Spreedly
-   environment as `SPREEDLY_ENVIRONMENT_KEY_NEW`, and set `CASH_APP_CLIENT_ID_NEW` and
-   `CASH_APP_MERCHANT_ID_NEW` (the sandbox Client ID and the Cash App merchant the gateway maps
-   to).
-2. `npm run dev`, open `http://localhost:3000/cash-app-pay/index.html?sdk=hosted-fields` (or
-   `?sdk=express-checkout`), add a product and press **Proceed**.
-3. Click the button, scan the QR code with a sandbox Cash App account and approve, then press
-   **Tokenize** and **Complete purchase**.
-
-To try the mobile redirect, open the page on an https host or through a tunnel (Pay Kit needs an
-https `redirectURL`), approve in Cash App, and press **Tokenize** when you return.
