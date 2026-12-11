@@ -244,6 +244,7 @@ const SECRET_FIELDS = {
   customer: 'cus_shouldnotleak',
   fingerprint: 'FINGERPRINTSHOULDNOTLEAK',
   shipping_address1: '1 Shipping Street',
+  metadata: 'METADATASHOULDNOTLEAK',
 };
 
 const COOKIE_NAME = '__Host-sample_visitor';
@@ -308,7 +309,16 @@ test.describe('Visitor scoping and rate limits: in-process app against a fake Co
     });
     // PayPal (PPCP) order creation: a payment method first, then the authorize.
     fakeCore.post('/v1/payment_methods.json', (_req, res) => {
-      res.json({ transaction: { payment_method: { token: 'ppcppm' } } });
+      res.json({
+        transaction: {
+          payment_method: {
+            token: 'ppcppm',
+            fingerprint: SECRET_FIELDS.fingerprint,
+            shipping_address1: SECRET_FIELDS.shipping_address1,
+            metadata: { sample_app_owner: SECRET_FIELDS.metadata },
+          },
+        },
+      });
     });
     fakeCore.get('/v1/payment_methods/:file', (_req, res) => {
       res.json({ payment_method: { token: 'ppcppm' } });
@@ -521,6 +531,32 @@ test.describe('Visitor scoping and rate limits: in-process app against a fake Co
       challenge_form: '<form></form>',
       gateway_specific_response_fields: { stripe_payment_intents: { client_secret: 'pi_test_secret' } },
     });
+    await api.dispose();
+  });
+
+  test('the Paze payment method response carries only allowlisted fields', async ({ playwright }) => {
+    const api = await playwright.request.newContext();
+    const response = await api.post(`${appURL}/api/v1/paze-payment-method`, {
+      data: { securedPayload: 'payload', sessionId: 'session', payloadId: 'payload-id' },
+    });
+    expect(response.status()).toBe(200);
+    const body = await response.text();
+    for (const value of [SECRET_FIELDS.fingerprint, SECRET_FIELDS.shipping_address1, SECRET_FIELDS.metadata]) {
+      expect(body).not.toContain(value);
+    }
+    expect(JSON.parse(body)).toMatchObject({
+      payment_method: { token: 'ppcppm' },
+      payment_method_token: 'ppcppm',
+      success: true,
+    });
+    await api.dispose();
+  });
+
+  test('a response that sets the visitor cookie is private and not stored', async ({ playwright }) => {
+    const api = await playwright.request.newContext();
+    const page = await api.get(`${appURL}/`);
+    expect(page.headers()['set-cookie']).toContain(`${COOKIE_NAME}=`);
+    expect(page.headers()['cache-control']).toBe('private, no-store');
     await api.dispose();
   });
 

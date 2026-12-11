@@ -184,6 +184,10 @@ export interface RateLimitConfig {
   purchasePerMinute: number;
   // GET /auth/params, per IP and per visitor.
   authPerMinute: number;
+  // GET /auth/params, per IP over an hour.
+  authPerHour: number;
+  // GET /auth/params, across all callers over an hour.
+  authMaxPerHour: number;
   // Auth params issued per minute, across all callers, above which the issuance log warns.
   authIssueWarnPerMinute: number;
 }
@@ -200,6 +204,8 @@ const resolveRateLimits = (): RateLimitConfig => ({
   defaultPerMinute: positiveInt('RATE_LIMIT_DEFAULT_PER_MIN', 60),
   purchasePerMinute: positiveInt('RATE_LIMIT_PURCHASE_PER_MIN', 10),
   authPerMinute: positiveInt('RATE_LIMIT_AUTH_PER_MIN', 10),
+  authPerHour: positiveInt('RATE_LIMIT_AUTH_PER_HOUR', 60),
+  authMaxPerHour: positiveInt('AUTH_PARAMS_MAX_PER_HOUR', 1000),
   authIssueWarnPerMinute: positiveInt('AUTH_PARAMS_WARN_PER_MIN', 100),
 });
 

@@ -4,14 +4,16 @@ import config from './config';
 import { clientIp } from './clientIp';
 import { visitorIdOf } from './visitorSession';
 
-const WINDOW_MS = 60_000;
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
 
 const limiter = (
   limit: number,
-  keyGenerator: Options['keyGenerator']
+  keyGenerator: Options['keyGenerator'],
+  windowMs: number = MINUTE_MS
 ): RequestHandler =>
   rateLimit({
-    windowMs: WINDOW_MS,
+    windowMs,
     limit,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
@@ -28,6 +30,8 @@ const byIp: Options['keyGenerator'] = req =>
 const byVisitor: Options['keyGenerator'] = (_req, res) =>
   `visitor:${visitorIdOf(res)}`;
 
+const everyone: Options['keyGenerator'] = () => 'all';
+
 export const defaultRateLimit = limiter(
   config.rateLimits.defaultPerMinute,
   byIp
@@ -41,4 +45,6 @@ export const purchaseRateLimit = limiter(
 export const authParamsRateLimits: RequestHandler[] = [
   limiter(config.rateLimits.authPerMinute, byIp),
   limiter(config.rateLimits.authPerMinute, byVisitor),
+  limiter(config.rateLimits.authPerHour, byIp, HOUR_MS),
+  limiter(config.rateLimits.authMaxPerHour, everyone, HOUR_MS),
 ];
