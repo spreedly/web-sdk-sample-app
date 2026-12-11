@@ -29,6 +29,34 @@ Do not reintroduce `POST /api/v1/payment_methods` as a forwarder to
   metadata, and `retainPaymentMethod` sends the secret as `owner_secret`. The route reads the
   payment method from Core and answers 403 unless the hash matches. A new flow that retains must
   add the metadata, or its retains fail.
+- **Visitor session** (`src/visitorSession.ts`): every request without one gets a random
+  visitor id in a signed `__Host-sample_visitor` cookie (HttpOnly, Secure, SameSite=Lax, 12 h),
+  so a page load sets it and the page's same-origin API calls carry it. Clients without cookies
+  (the mobile examples) call `POST /api/v1/session` and send the value as `X-Visitor-Session`.
+  Signed with `VISITOR_SESSION_SECRET` (32+ chars; config throws on Heroku without it, random
+  per process locally). `GET /auth/params` answers 401 unless the request brought a valid session.
+- **Transactions are scoped to their visitor** (`src/transactionOwners.ts`, in memory,
+  1 h, capped). Routes that create a transaction use `...createsTransaction` in `src/routes.ts`
+  (records `transaction.token` from the response) or call `recordOwnedTransaction` themselves.
+  Routes that take a transaction token use `requireOwnedTransaction()`: someone else's or a guessed
+  token is a 404 and never reaches Core. PayPal order ids and saved PayPal wallets are per visitor
+  too. A new route that creates or reads a transaction must do the same.
+- **Transactions leave the app through an allowlist** (`src/publicTransaction.ts`, applied to
+  every `/api/v1` response with a `transaction` key, including Core error bodies). Pages get the
+  token, state, message, amount, `checkout_url`, the SDK's 3DS `TransactionStatus` fields (pages
+  pass the `/complete` result to `event.finalize()`, which needs the challenge/fingerprint forms),
+  a display-only payment method (masked bank numbers, billing details) and Stripe's
+  `client_secret`; never the gateway token, IP, callback/redirect URLs, gateway ids, fingerprint,
+  shipping details or metadata. A page that needs another field must add it there. Server code reads
+  Core's full body before responding.
+- **Rate limits** (`src/rateLimits.ts`), per IP, bare 429: every `/api/v1` route
+  (`RATE_LIMIT_DEFAULT_PER_MIN`, 60), routes that create a transaction or a session
+  (`RATE_LIMIT_PURCHASE_PER_MIN`, 10, one shared count), `/auth/params` per IP and per visitor
+  (`RATE_LIMIT_AUTH_PER_MIN`, 10), and over an hour per IP (`RATE_LIMIT_AUTH_PER_HOUR`, 60) and
+  for all callers together (`AUTH_PARAMS_MAX_PER_HOUR`, 1000). Counts are in memory per dyno, so
+  N dynos allow N times each limit. Staging raises them for the CI e2e run (one runner IP). Auth
+  params issuance is logged once a minute as counts (`auth_params_issued`), warning above
+  `AUTH_PARAMS_WARN_PER_MIN` (100).
 - JSON and form bodies are capped at 32 KB.
 - Never log an error object or a request body: body-parser errors carry the raw body, axios
   errors carry the Authorization header.

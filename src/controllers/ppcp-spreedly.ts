@@ -9,6 +9,14 @@ import {
   sendCoreError,
 } from '../coreClient';
 import { checkRedirectUrl, INVALID_REDIRECT_URL, serverCallbackUrl } from '../returnUrls';
+import {
+  OWNER_MAX_ENTRIES,
+  OWNER_TTL_MS,
+  OwnerStore,
+  ownsTransaction,
+  recordOwnedTransaction,
+} from '../transactionOwners';
+import { SESSION_LIFETIME_MS, visitorIdOf } from '../visitorSession';
 
 // PPCP through Spreedly's `paypal_commerce_platform` gateway.
 
@@ -31,9 +39,10 @@ const captureIfNeeded = async (authorization: {
   return response.data?.transaction;
 };
 
-// The SDK's callbacks carry the PayPal order id, but capture addresses the Spreedly transaction.
-// Kept in memory for the demo; persist this against your own order record.
-const orderToTransaction = new Map<string, string>();
+const orderToTransaction = new OwnerStore<string>({
+  ttlMs: OWNER_TTL_MS,
+  maxEntries: OWNER_MAX_ENTRIES,
+});
 
 const assertGatewayConfigured = (): void => {
   if (!config.ppcpGatewayToken) {
@@ -153,7 +162,8 @@ export const createSpreedlyPPCPOrder = async (
       return;
     }
 
-    orderToTransaction.set(orderId, transaction.token);
+    orderToTransaction.record(orderId, visitorIdOf(res), transaction.token);
+    recordOwnedTransaction(res, transaction);
 
     res.json({
       id: orderId,
@@ -178,7 +188,7 @@ export const captureSpreedlyPPCPOrder = async (
     res.status(400).json({ error: 'Invalid order id format' });
     return;
   }
-  const transactionToken = orderToTransaction.get(orderId);
+  const transactionToken = orderToTransaction.get(orderId, visitorIdOf(res));
   if (!transactionToken) {
     res.status(404).json({ error: 'No Spreedly transaction for that order id' });
     return;
@@ -201,6 +211,7 @@ export const captureSpreedlyPPCPOrder = async (
 
     const transaction = await captureIfNeeded(authorization);
     const savedByOrder = await recordVaultedWalletByToken(
+      res,
       (authorization?.payment_method as { token?: string } | undefined)?.token
     );
     res.json({
@@ -244,6 +255,7 @@ export const captureSpreedlyPPCPByTransaction = async (
 
     const capture = (await captureIfNeeded(authorization)) as Record<string, string | undefined>;
     const savedByTransaction = await recordVaultedWalletByToken(
+      res,
       (authorization?.payment_method as { token?: string } | undefined)?.token
     );
     const paypal = authorization.gateway_specific_response_fields?.paypal_commerce_platform || {};
@@ -272,7 +284,7 @@ export const getSpreedlyPPCPTransaction = async (
   req: Request,
   res: Response
 ): Promise<void> => {
-  const transactionToken = orderToTransaction.get(req.params.orderId || '');
+  const transactionToken = orderToTransaction.get(req.params.orderId || '', visitorIdOf(res));
   if (!transactionToken) {
     res.status(404).json({ error: 'No Spreedly transaction for that order id' });
     return;
@@ -294,12 +306,24 @@ interface SpreedlyVaultedToken {
   label?: string;
   details?: Record<string, string>;
 }
-const spreedlyVaultedTokens: SpreedlyVaultedToken[] = [];
+const vaultedTokensByVisitor = new OwnerStore<SpreedlyVaultedToken[]>({
+  ttlMs: SESSION_LIFETIME_MS,
+  maxEntries: 10_000,
+});
+
+const vaultedTokensOf = (res: Response): SpreedlyVaultedToken[] => {
+  const visitorId = visitorIdOf(res);
+  const tokens = vaultedTokensByVisitor.get(visitorId, visitorId) || [];
+  vaultedTokensByVisitor.record(visitorId, visitorId, tokens);
+  return tokens;
+};
 
 // A wallet counts as vaulted only once Spreedly gives it a `vault#…` reference.
 const recordVaultedWallet = (
+  res: Response,
   paymentMethod: SpreedlyPaymentMethod | undefined
 ): SpreedlyVaultedToken | null => {
+  const spreedlyVaultedTokens = vaultedTokensOf(res);
   const reference = paymentMethod?.reference;
   if (!paymentMethod?.token || !reference || !reference.startsWith('vault#')) return null;
   const already = spreedlyVaultedTokens.find(t => t.paymentMethodToken === paymentMethod.token);
@@ -321,12 +345,13 @@ const recordVaultedWallet = (
 // The `payment_method` inside a transaction response is a snapshot from when the transaction was
 // CREATED — before approval — so its `reference` is still null. Re-read the payment method.
 const recordVaultedWalletByToken = async (
+  res: Response,
   paymentMethodToken: string | undefined
 ): Promise<SpreedlyVaultedToken | null> => {
   if (!paymentMethodToken) return null;
   try {
     const response = await core.get(`/v1/payment_methods/${encodeURIComponent(paymentMethodToken)}.json`);
-    return recordVaultedWallet(response.data?.payment_method);
+    return recordVaultedWallet(res, response.data?.payment_method);
   } catch {
     return null;
   }
@@ -403,6 +428,7 @@ export const createSpreedlyPPCPVaultSetup = async (
       return;
     }
 
+    recordOwnedTransaction(res, transaction);
     res.json({
       // PayPal's SDK save session takes this where it documents a Vault v3 setup token
       approval_session_id: approvalSessionId(checkoutUrl),
@@ -433,6 +459,10 @@ export const completeSpreedlyPPCPVaultSetup = async (
     res.status(400).json(INVALID_TOKEN);
     return;
   }
+  if (!ownsTransaction(res, transactionToken)) {
+    res.status(404).json({ error: 'Not found' });
+    return;
+  }
 
   try {
     const after = await core.get(`/v1/transactions/${encodeURIComponent(transactionToken)}.json`);
@@ -446,7 +476,7 @@ export const completeSpreedlyPPCPVaultSetup = async (
       return;
     }
 
-    const saved = await recordVaultedWalletByToken(transaction.payment_method.token);
+    const saved = await recordVaultedWalletByToken(res, transaction.payment_method.token);
     if (!saved) {
       res.status(502).json({
         error: 'Verification succeeded but the payment method has no vault reference',
@@ -496,7 +526,7 @@ export const getSpreedlyPPCPTransactionByToken = async (
 // saved methods list.
 export const listSpreedlyPPCPVaultTokens = async (_req: Request, res: Response): Promise<void> => {
   res.json({
-    tokens: spreedlyVaultedTokens.map((t, index) => ({
+    tokens: vaultedTokensOf(res).map((t, index) => ({
       ref: index,
       createdAt: t.createdAt,
       label: t.label || 'PayPal account',
@@ -509,6 +539,7 @@ export const listSpreedlyPPCPVaultTokens = async (_req: Request, res: Response):
 // Forgets a saved wallet from the demo list only. The payment method stays retained in Spreedly
 // and vaulted at PayPal — redact it in Spreedly if it should be unusable too.
 export const deleteSpreedlyPPCPVaultToken = (req: Request, res: Response): void => {
+  const spreedlyVaultedTokens = vaultedTokensOf(res);
   const index = Number(req.params.ref);
   if (!Number.isInteger(index) || index < 0 || index >= spreedlyVaultedTokens.length) {
     res.status(404).json({ error: 'No saved payment method for that ref' });
@@ -534,7 +565,7 @@ export const chargeSpreedlyPPCPVaultToken = async (
   res: Response
 ): Promise<void> => {
   const { ref, amount = '10.00', currency_code = 'USD', initiator = 'MERCHANT' } = req.body || {};
-  const token = spreedlyVaultedTokens[Number(ref)];
+  const token = vaultedTokensOf(res)[Number(ref)];
   if (!token) {
     res.status(404).json({ error: 'No saved payment method for that ref' });
     return;
@@ -555,6 +586,7 @@ export const chargeSpreedlyPPCPVaultToken = async (
       }
     );
     const transaction = response.data?.transaction;
+    recordOwnedTransaction(res, transaction);
     res.json({
       id: transaction?.token,
       status: transaction?.state,

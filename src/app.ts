@@ -17,6 +17,7 @@ import { corsMiddleware } from './middlewares/corsMiddleware';
 import { httpsMiddleware } from './middlewares/httpsMiddleware';
 import { createEdgeGuard } from './middlewares/edgeGuardMiddleware';
 import { createBasicAuth } from './middlewares/basicAuthMiddleware';
+import { createVisitorSession } from './visitorSession';
 
 // utils.js ships with the production SDK origin. This rewrites that one line from
 // SDK_BASE_URL so each Heroku app can serve a different host without a code change.
@@ -79,6 +80,8 @@ app.use(corsMiddleware);
 // TODO: Uncomment this when we have a valid CSP policy
 // app.use(cspMiddleware);
 app.use(useragent());
+
+app.use(createVisitorSession(config.visitorSessionSecret));
 app.use('/api/v1/docs', swaggerUiExpress.serve, swaggerUiExpress.setup(swaggerSpec));
 
 // Apple Pay domain verification. A route, so dotfiles stay off for the static mount below.
