@@ -201,6 +201,8 @@ test.describe('The visitor session secret and rate limits', () => {
     'RATE_LIMIT_DEFAULT_PER_MIN',
     'RATE_LIMIT_PURCHASE_PER_MIN',
     'RATE_LIMIT_AUTH_PER_MIN',
+    'RATE_LIMIT_AUTH_PER_HOUR',
+    'AUTH_PARAMS_MAX_PER_HOUR',
     'AUTH_PARAMS_WARN_PER_MIN',
   ]) {
     test(`${name} must be a positive integer`, () => {

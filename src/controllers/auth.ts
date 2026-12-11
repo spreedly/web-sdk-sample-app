@@ -50,15 +50,11 @@ export const getAuthParams = (
     const uuid = crypto.randomUUID();
     const timestamp = Math.floor(Date.now() / 1000);
     const signatureData = `${uuid}${timestamp}${certificateToken}`;
-    const environmentKey = config.spreedlyEnvironmentKey;
+    const environmentKey = config.spreedlyEnvironmentKey
 
     if (!privateKey || !certificateToken) {
-      console.error(
-        'Error: PRIVATE_KEY and CERTIFICATE_TOKEN environment variables are required'
-      );
-      throw new Error(
-        'PRIVATE_KEY and CERTIFICATE_TOKEN environment variables are required'
-      );
+      console.error('Error: PRIVATE_KEY and CERTIFICATE_TOKEN environment variables are required');
+      throw new Error('PRIVATE_KEY and CERTIFICATE_TOKEN environment variables are required');
     }
 
     try {
@@ -66,13 +62,7 @@ export const getAuthParams = (
       sign.write(signatureData);
       const signature = sign.sign(privateKey, 'base64');
       res.set('Cache-Control', 'no-store');
-      res.json({
-        nonce: uuid,
-        timestamp,
-        signature,
-        certificateToken,
-        environmentKey,
-      });
+      res.json({ nonce: uuid, timestamp, signature, certificateToken, environmentKey });
       noteIssued(req, res);
     } catch {
       // The error can describe the private key, so it is not logged.

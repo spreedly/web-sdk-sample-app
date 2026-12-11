@@ -52,7 +52,9 @@ Do not reintroduce `POST /api/v1/payment_methods` as a forwarder to
 - **Rate limits** (`src/rateLimits.ts`), per IP, bare 429: every `/api/v1` route
   (`RATE_LIMIT_DEFAULT_PER_MIN`, 60), routes that create a transaction or a session
   (`RATE_LIMIT_PURCHASE_PER_MIN`, 10, one shared count), `/auth/params` per IP and per visitor
-  (`RATE_LIMIT_AUTH_PER_MIN`, 10). Staging raises them for the CI e2e run (one runner IP). Auth
+  (`RATE_LIMIT_AUTH_PER_MIN`, 10), and over an hour per IP (`RATE_LIMIT_AUTH_PER_HOUR`, 60) and
+  for all callers together (`AUTH_PARAMS_MAX_PER_HOUR`, 1000). Counts are in memory per dyno, so
+  N dynos allow N times each limit. Staging raises them for the CI e2e run (one runner IP). Auth
   params issuance is logged once a minute as counts (`auth_params_issued`), warning above
   `AUTH_PARAMS_WARN_PER_MIN` (100).
 - JSON and form bodies are capped at 32 KB.

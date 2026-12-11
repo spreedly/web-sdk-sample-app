@@ -137,6 +137,7 @@ export const createVisitorSession =
     }
     const visitorId = newVisitorId();
     Object.assign(locals(res), { visitorId, sessionWasPresented: false });
+    res.set('Cache-Control', 'private, no-store');
     res.cookie(VISITOR_COOKIE, issueSessionValue(visitorId, secret), {
       httpOnly: true,
       secure: true,
