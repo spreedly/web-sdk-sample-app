@@ -104,7 +104,7 @@ can call it again.
   approves in Cash App.
 - **Mobile:** the shopper is sent to the Cash App app, approves, and returns to `redirectURL`.
 
-The SDK then emits `cashAppApproved` with Pay Kit's approval object, unmodified. The grant ID is
+The SDK then emits `cashAppApproved` with Pay Kit's approval object. The grant ID is
 at `approved.grants.payment.grantId`, and the grant expires at `approved.grants.payment.expiresAt`.
 The SDK doesn't create a payment method yet.
 
@@ -347,7 +347,9 @@ page.
 Call `restart()` when the shopper navigates away from checkout, and `destroy()` when you no
 longer need the instance. While a request is open, Pay Kit allows a new customer request only
 after `restart()`; after a decline, a failed request or a successful `tokenize()`,
-`beginCheckout()` starts a new one by itself.
+`beginCheckout()` starts a new one by itself. `restart()` is ignored while the first
+`beginCheckout()` is still creating the request, so await `beginCheckout()` before calling it, or
+call `destroy()` instead.
 
 ## Content Security Policy
 

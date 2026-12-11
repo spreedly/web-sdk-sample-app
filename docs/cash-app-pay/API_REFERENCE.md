@@ -218,7 +218,7 @@ page in Express Checkout, `cashAppApproved` can fire before `cashAppReady`.
 
 ### `CashAppPayApprovedEvent`
 
-Pay Kit's `CUSTOMER_REQUEST_APPROVED` data, passed on unmodified. Pass the whole object to
+Pay Kit's `CUSTOMER_REQUEST_APPROVED` data. Pass the whole object to
 `tokenize()`. Fields Pay Kit documents:
 
 | Field | Type | Description |
