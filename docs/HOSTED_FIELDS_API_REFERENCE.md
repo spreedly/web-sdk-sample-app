@@ -85,7 +85,7 @@ use [SpreedlyHostedFields.HostedCvvField](#hostedcvvfield) (`cvv`) rather than
 
 ### SpreedlySDKCallbacks
 
-> `static` **SpreedlySDKCallbacks**: `Readonly`\<\{ `ACHPaymentError`: `"achPaymentError"`; `ACHTokenGenerated`: `"achTokenGenerated"`; `C2PAddNewCard`: `"add-new-card"`; `C2PCheckoutCancelled`: `"checkout-cancelled"`; `C2PCheckoutDifferentPm`: `"checkout-different-pm"`; `C2PCheckoutError`: `"checkout-error"`; `C2PCheckoutWindowClose`: `"checkout-window-close"`; `C2PCheckoutWindowOpen`: `"checkout-window-open"`; `C2PDisplayCardsReady`: `"display-cards-ready"`; `C2PExistingUser`: `"c2p-existing-user"`; `C2PInitialized`: `"c2p-initialized"`; `C2PNewUser`: `"c2p-new-user"`; `C2POtpInitiated`: `"otp-initiated"`; `C2POtpNotYou`: `"otp-not-you"`; `C2POtpResend`: `"otp-resend"`; `C2POtpResponse`: `"otp-response"`; `C2PSessionDeleted`: `"c2p-session-deleted"`; `C2PVerifiedUser`: `"c2p-verified-user"`; `Close`: `"close"`; `ConsoleError`: `"consoleError"`; `Error`: `"error"`; `FieldStateChange`: `"fieldStateChange"`; `GooglePayButtonClicked`: `"googlePayButtonClicked"`; `GooglePayCancelled`: `"googlePayCancelled"`; `GooglePayError`: `"googlePayError"`; `GooglePayPaymentAuthorized`: `"googlePayPaymentAuthorized"`; `GooglePayReady`: `"googlePayReady"`; `GooglePayTokenGenerated`: `"googlePayTokenGenerated"`; `GooglePayUnavailable`: `"googlePayUnavailable"`; `OffsitePaymentError`: `"offsitePaymentError"`; `OffsiteTokenGenerated`: `"offsiteTokenGenerated"`; `PazeButtonClicked`: `"pazeButtonClicked"`; `PazeCheckoutComplete`: `"pazeCheckoutComplete"`; `PazeEligibilityChecked`: `"pazeEligibilityChecked"`; `PazeError`: `"pazeError"`; `PazeReady`: `"pazeReady"`; `PazeTokenGenerated`: `"pazeTokenGenerated"`; `Ready`: `"ready"`; `RecacheReady`: `"recacheReady"`; `RecacheSuccess`: `"recacheSuccess"`; `SubmitClick`: `"submitClick"`; `TokenGenerated`: `"tokenGenerated"`; `Validation`: `"validation"`; \}\>
+> `static` **SpreedlySDKCallbacks**: `Readonly`\<\{ `ACHPaymentError`: `"achPaymentError"`; `ACHTokenGenerated`: `"achTokenGenerated"`; `ApplePayButtonClicked`: `"applePayButtonClicked"`; `ApplePayCancelled`: `"applePayCancelled"`; `ApplePayError`: `"applePayError"`; `ApplePayPaymentAuthorized`: `"applePayPaymentAuthorized"`; `ApplePayReady`: `"applePayReady"`; `ApplePaySheetClosedEarly`: `"applePaySheetClosedEarly"`; `ApplePayTokenGenerated`: `"applePayTokenGenerated"`; `ApplePayUnavailable`: `"applePayUnavailable"`; `C2PAddNewCard`: `"add-new-card"`; `C2PCheckoutCancelled`: `"checkout-cancelled"`; `C2PCheckoutDifferentPm`: `"checkout-different-pm"`; `C2PCheckoutError`: `"checkout-error"`; `C2PCheckoutWindowClose`: `"checkout-window-close"`; `C2PCheckoutWindowOpen`: `"checkout-window-open"`; `C2PDisplayCardsReady`: `"display-cards-ready"`; `C2PExistingUser`: `"c2p-existing-user"`; `C2PInitialized`: `"c2p-initialized"`; `C2PNewUser`: `"c2p-new-user"`; `C2POtpInitiated`: `"otp-initiated"`; `C2POtpNotYou`: `"otp-not-you"`; `C2POtpResend`: `"otp-resend"`; `C2POtpResponse`: `"otp-response"`; `C2PSessionDeleted`: `"c2p-session-deleted"`; `C2PVerifiedUser`: `"c2p-verified-user"`; `CashAppApproved`: `"cashAppApproved"`; `CashAppDeclined`: `"cashAppDeclined"`; `CashAppDismissed`: `"cashAppDismissed"`; `CashAppError`: `"cashAppError"`; `CashAppReady`: `"cashAppReady"`; `CashAppTokenGenerated`: `"cashAppTokenGenerated"`; `Close`: `"close"`; `ConsoleError`: `"consoleError"`; `Error`: `"error"`; `FieldStateChange`: `"fieldStateChange"`; `GooglePayButtonClicked`: `"googlePayButtonClicked"`; `GooglePayCancelled`: `"googlePayCancelled"`; `GooglePayError`: `"googlePayError"`; `GooglePayPaymentAuthorized`: `"googlePayPaymentAuthorized"`; `GooglePayReady`: `"googlePayReady"`; `GooglePayTokenGenerated`: `"googlePayTokenGenerated"`; `GooglePayUnavailable`: `"googlePayUnavailable"`; `OffsitePaymentError`: `"offsitePaymentError"`; `OffsiteTokenGenerated`: `"offsiteTokenGenerated"`; `PazeButtonClicked`: `"pazeButtonClicked"`; `PazeCheckoutComplete`: `"pazeCheckoutComplete"`; `PazeEligibilityChecked`: `"pazeEligibilityChecked"`; `PazeError`: `"pazeError"`; `PazeReady`: `"pazeReady"`; `PazeTokenGenerated`: `"pazeTokenGenerated"`; `Ready`: `"ready"`; `RecacheReady`: `"recacheReady"`; `RecacheSuccess`: `"recacheSuccess"`; `SubmitClick`: `"submitClick"`; `TokenGenerated`: `"tokenGenerated"`; `Validation`: `"validation"`; \}\>
 
 Available SDK callback events that merchants can listen to
 
@@ -2759,6 +2759,733 @@ never the values themselves.
 
 > **validRouting**: `boolean`
 
+### ApplePayButtonOptions
+
+> **ApplePayButtonOptions** = `object`
+
+Read once, at `mount()`. Sizes are CSS lengths.
+
+## Properties
+
+### borderRadius?
+
+> `optional` **borderRadius?**: `string`
+
+***
+
+### boxSizing?
+
+> `optional` **boxSizing?**: `string`
+
+***
+
+### height?
+
+> `optional` **height?**: `string`
+
+Default `'44px'`, Apple's recommended touch target. Apple's minimum height is 30px.
+
+***
+
+### locale?
+
+> `optional` **locale?**: `string`
+
+***
+
+### padding?
+
+> `optional` **padding?**: `string`
+
+Padding on each side of the button. Apple's default is 0.
+
+***
+
+### style?
+
+> `optional` **style?**: [`ApplePayButtonStyle`](#applepaybuttonstyle)
+
+Default `'black'`, which Apple says is for white or light backgrounds. On a dark background
+use `'white'`; on a light background without enough contrast use `'white-outline'`.
+
+***
+
+### type?
+
+> `optional` **type?**: [`ApplePayButtonType`](#applepaybuttontype)
+
+Default `'plain'`: Apple's button with no call to action, which fits every flow (purchase,
+subscription, donation) and has the smallest minimum width (100px; 140px for the others).
+
+***
+
+### width?
+
+> `optional` **width?**: `string`
+
+Default `'100%'`, so the button fills the container you give it.
+
+### ApplePayButtonStyle
+
+> **ApplePayButtonStyle** = *typeof* `ApplePayButtonStyles`\[keyof *typeof* `ApplePayButtonStyles`\]
+
+### ApplePayButtonType
+
+> **ApplePayButtonType** = *typeof* `ApplePayButtonTypes`\[keyof *typeof* `ApplePayButtonTypes`\]
+
+### ApplePayConfig
+
+> **ApplePayConfig** = `object`
+
+## Properties
+
+### billingContact?
+
+> `optional` **billingContact?**: [`ApplePayPaymentContact`](#applepaypaymentcontact)
+
+A billing address on file, shown as the default in the sheet. The shopper can pick another.
+Needs `'postalAddress'` in `requiredBillingContactFields`. Personal data: never logged,
+emitted or sent to Spreedly by the SDK.
+
+***
+
+### button?
+
+> `optional` **button?**: [`ApplePayButtonOptions`](#applepaybuttonoptions)
+
+***
+
+### checkPaymentCredentialStatus?
+
+> `optional` **checkPaymentCredentialStatus?**: `boolean`
+
+Asks Apple whether the shopper has a card in Wallet that can pay you, and reports it as
+`paymentCredentialStatus` on `applePayReady`. Off by default. Apple advises it only to make
+Apple Pay the default option or to show its button on a product page. When on, the SDK also
+hides the button if Apple reports `applePayUnsupported`, which outside Safari includes a
+merchant ID or domain Apple hasn't registered.
+
+***
+
+### countryCode
+
+> **countryCode**: `string`
+
+ISO 3166-1 alpha-2 code of the merchant's principal place of business (Apple). Ask your payment
+processor which code to use.
+
+***
+
+### currencyCode
+
+> **currencyCode**: `string`
+
+ISO 4217.
+
+***
+
+### environmentKey
+
+> **environmentKey**: `string`
+
+Your Spreedly environment key, the same one your auth details carry.
+
+***
+
+### getAuthDetails
+
+> **getAuthDetails**: () => `Promise`\<[`AuthDetails`](#authdetails)\>
+
+Fresh, server-signed Spreedly auth. Called each time the shopper approves in the sheet, and
+again on a retry.
+
+#### Returns
+
+`Promise`\<[`AuthDetails`](#authdetails)\>
+
+***
+
+### merchantCapabilities?
+
+> `optional` **merchantCapabilities?**: `string`[]
+
+***
+
+### merchantIdentifier
+
+> **merchantIdentifier**: `string`
+
+The merchant's Apple Merchant ID. Used for `applePayCapabilities` when
+`checkPaymentCredentialStatus` is on; never sent to Spreedly.
+
+***
+
+### metadata?
+
+> `optional` **metadata?**: `Record`\<`string`, `string`\>
+
+***
+
+### onValidateMerchant
+
+> **onValidateMerchant**: (`request`) => `Promise`\<`unknown`\>
+
+The merchant's server requests a merchant session from Apple and returns it unchanged.
+
+#### Parameters
+
+##### request
+
+[`ApplePayValidateMerchantRequest`](#applepayvalidatemerchantrequest)
+
+#### Returns
+
+`Promise`\<`unknown`\>
+
+***
+
+### processPayment?
+
+> `optional` **processPayment?**: (`result`) => `Promise`\<[`ApplePayPaymentOutcome`](#applepaypaymentoutcome)\>
+
+Optional: charge while the sheet is still open, so the sheet shows the real result.
+
+#### Parameters
+
+##### result
+
+[`ApplePayTokenResult`](#applepaytokenresult)
+
+#### Returns
+
+`Promise`\<[`ApplePayPaymentOutcome`](#applepaypaymentoutcome)\>
+
+***
+
+### recurringPaymentRequest?
+
+> `optional` **recurringPaymentRequest?**: [`ApplePayRecurringPaymentRequest`](#applepayrecurringpaymentrequest)
+
+***
+
+### requiredBillingContactFields?
+
+> `optional` **requiredBillingContactFields?**: [`ApplePayContactField`](#applepaycontactfield)[]
+
+***
+
+### requiredShippingContactFields?
+
+> `optional` **requiredShippingContactFields?**: [`ApplePayContactField`](#applepaycontactfield)[]
+
+***
+
+### shippingContact?
+
+> `optional` **shippingContact?**: [`ApplePayPaymentContact`](#applepaypaymentcontact)
+
+A shipping contact on file, shown as the default in the sheet. The shopper can pick another.
+Needs `requiredShippingContactFields`. Personal data: never logged, emitted or sent to
+Spreedly by the SDK.
+
+***
+
+### shippingType?
+
+> `optional` **shippingType?**: [`ApplePayShippingType`](#applepayshippingtype)
+
+How the items reach the shopper: Apple uses it to label the shipping information in the sheet.
+Apple's default is `'shipping'`.
+
+***
+
+### supportedCountries?
+
+> `optional` **supportedCountries?**: `string`[]
+
+***
+
+### supportedNetworks?
+
+> `optional` **supportedNetworks?**: `string`[]
+
+Apple network names, in the order you prefer: for a co-badged card Apple uses the first one
+listed. Default: `visa`, `masterCard`, `amex`, `discover`, `jcb`, `maestro`, `elo`,
+`cartesBancaires`, `interac`, `mada`, `bancontact`, `dankort` (Apple networks that are Spreedly
+card brands). List only the networks your gateway processes, or the shopper can approve a card
+your gateway then declines. A network the browser's Apple Pay version is too old for is left
+out, with a warning logged to Spreedly. In Saudi Arabia, list `mada` if you accept debit cards
+(Apple's rule).
+
+***
+
+### testCardNumber?
+
+> `optional` **testCardNumber?**: `string`
+
+For testing: Spreedly uses this number in place of the card number in Apple's payment data, and
+the payment method can't be used on a production gateway. Remove before going live.
+
+***
+
+### total
+
+> **total**: [`ApplePayLineItem`](#applepaylineitem)
+
+### ApplePayContactField
+
+> **ApplePayContactField** = *typeof* `ApplePayContactFields`\[keyof *typeof* `ApplePayContactFields`\]
+
+### ApplePayError
+
+> **ApplePayError** = `object`
+
+## Properties
+
+### code
+
+> **code**: [`ApplePayErrorCode`](#applepayerrorcode)
+
+***
+
+### details?
+
+> `optional` **details?**: `unknown`
+
+***
+
+### message
+
+> **message**: `string`
+
+### ApplePayErrorCode
+
+> **ApplePayErrorCode** = *typeof* `ApplePayErrorCodes`\[keyof *typeof* `ApplePayErrorCodes`\]
+
+### ApplePayLineItem
+
+> **ApplePayLineItem** = `object`
+
+A line in the sheet. `amount` is a decimal string in major units, e.g. `'42.00'`.
+`type: 'pending'` marks an amount that isn't known yet.
+
+## Properties
+
+### amount
+
+> **amount**: `string`
+
+***
+
+### label
+
+> **label**: `string`
+
+***
+
+### type?
+
+> `optional` **type?**: [`ApplePayLineItemType`](#applepaylineitemtype)
+
+### ApplePayLineItemType
+
+> **ApplePayLineItemType** = *typeof* `ApplePayLineItemTypes`\[keyof *typeof* `ApplePayLineItemTypes`\]
+
+### ApplePayMountResult
+
+> **ApplePayMountResult** = `object`
+
+## Properties
+
+### error?
+
+> `optional` **error?**: `string`
+
+### ApplePayPaymentContact
+
+> **ApplePayPaymentContact** = `object`
+
+Apple's contact object, unchanged. Every field is optional.
+
+## Properties
+
+### addressLines?
+
+> `optional` **addressLines?**: `string`[]
+
+***
+
+### administrativeArea?
+
+> `optional` **administrativeArea?**: `string`
+
+***
+
+### country?
+
+> `optional` **country?**: `string`
+
+***
+
+### countryCode?
+
+> `optional` **countryCode?**: `string`
+
+***
+
+### emailAddress?
+
+> `optional` **emailAddress?**: `string`
+
+***
+
+### familyName?
+
+> `optional` **familyName?**: `string`
+
+***
+
+### givenName?
+
+> `optional` **givenName?**: `string`
+
+***
+
+### locality?
+
+> `optional` **locality?**: `string`
+
+***
+
+### phoneNumber?
+
+> `optional` **phoneNumber?**: `string`
+
+***
+
+### phoneticFamilyName?
+
+> `optional` **phoneticFamilyName?**: `string`
+
+***
+
+### phoneticGivenName?
+
+> `optional` **phoneticGivenName?**: `string`
+
+***
+
+### postalCode?
+
+> `optional` **postalCode?**: `string`
+
+***
+
+### subAdministrativeArea?
+
+> `optional` **subAdministrativeArea?**: `string`
+
+***
+
+### subLocality?
+
+> `optional` **subLocality?**: `string`
+
+### ApplePayPaymentCredentialStatus
+
+> **ApplePayPaymentCredentialStatus** = `"paymentCredentialsAvailable"` \| `"paymentCredentialStatusUnknown"` \| `"paymentCredentialsUnavailable"`
+
+Apple's `paymentCredentialStatus`, minus `applePayUnsupported` (that one draws nothing).
+
+### ApplePayPaymentMethodType
+
+> **ApplePayPaymentMethodType** = `"debit"` \| `"credit"` \| `"prepaid"` \| `"store"`
+
+### ApplePayPaymentOutcome
+
+> **ApplePayPaymentOutcome** = \{ `success`: `true`; \} \| \{ `errors?`: [`ApplePaySheetError`](#applepaysheeterror)[]; `message?`: `string`; `success`: `false`; \}
+
+What `processPayment` returns.
+
+## Union Members
+
+### Type Literal
+
+\{ `success`: `true`; \}
+
+***
+
+### Type Literal
+
+\{ `errors?`: [`ApplePaySheetError`](#applepaysheeterror)[]; `message?`: `string`; `success`: `false`; \}
+
+#### errors?
+
+> `optional` **errors?**: [`ApplePaySheetError`](#applepaysheeterror)[]
+
+#### message?
+
+> `optional` **message?**: `string`
+
+Why the charge was declined, for the shopper. Becomes the `applePayError` message. Apple's
+sheet doesn't show it, so show it on your page. Without it: "The payment was declined."
+
+#### success
+
+> **success**: `false`
+
+### ApplePayPaymentSummary
+
+> **ApplePayPaymentSummary** = `object`
+
+The `applePayPaymentAuthorized` payload. Display data only; no token.
+
+## Properties
+
+### billingContact?
+
+> `optional` **billingContact?**: [`ApplePayPaymentContact`](#applepaypaymentcontact)
+
+***
+
+### cardNetwork?
+
+> `optional` **cardNetwork?**: `string`
+
+***
+
+### displayName?
+
+> `optional` **displayName?**: `string`
+
+***
+
+### paymentMethodType?
+
+> `optional` **paymentMethodType?**: [`ApplePayPaymentMethodType`](#applepaypaymentmethodtype)
+
+***
+
+### shippingContact?
+
+> `optional` **shippingContact?**: [`ApplePayPaymentContact`](#applepaypaymentcontact)
+
+### ApplePayReadyPayload
+
+> **ApplePayReadyPayload** = `object`
+
+## Properties
+
+### paymentCredentialStatus?
+
+> `optional` **paymentCredentialStatus?**: [`ApplePayPaymentCredentialStatus`](#applepaypaymentcredentialstatus)
+
+Only with `checkPaymentCredentialStatus`, and only when Apple answered within 3 s.
+
+### ApplePayRecurringLineItem
+
+> **ApplePayRecurringLineItem** = [`ApplePayLineItem`](#applepaylineitem) & `object`
+
+Apple's recurring line item. Passed to Apple unchanged.
+
+## Type Declaration
+
+### paymentTiming?
+
+> `optional` **paymentTiming?**: `"recurring"`
+
+### recurringPaymentEndDate?
+
+> `optional` **recurringPaymentEndDate?**: `Date`
+
+### recurringPaymentIntervalCount?
+
+> `optional` **recurringPaymentIntervalCount?**: `number`
+
+### recurringPaymentIntervalUnit?
+
+> `optional` **recurringPaymentIntervalUnit?**: `"year"` \| `"month"` \| `"day"` \| `"hour"` \| `"minute"`
+
+### recurringPaymentStartDate?
+
+> `optional` **recurringPaymentStartDate?**: `Date`
+
+### ApplePayRecurringPaymentRequest
+
+> **ApplePayRecurringPaymentRequest** = `object`
+
+Asks Apple for a merchant token (MPAN) when the card network supports it. Passed to Apple
+unchanged. Needs API version 14.
+
+## Properties
+
+### billingAgreement?
+
+> `optional` **billingAgreement?**: `string`
+
+***
+
+### managementURL
+
+> **managementURL**: `string`
+
+***
+
+### paymentDescription
+
+> **paymentDescription**: `string`
+
+***
+
+### regularBilling
+
+> **regularBilling**: [`ApplePayRecurringLineItem`](#applepayrecurringlineitem)
+
+***
+
+### tokenNotificationURL?
+
+> `optional` **tokenNotificationURL?**: `string`
+
+***
+
+### trialBilling?
+
+> `optional` **trialBilling?**: [`ApplePayRecurringLineItem`](#applepayrecurringlineitem)
+
+### ApplePaySheetError
+
+> **ApplePaySheetError** = `object`
+
+Points Apple's sheet at the field that's wrong.
+
+## Properties
+
+### code
+
+> **code**: [`ApplePaySheetErrorCode`](#applepaysheeterrorcode)
+
+***
+
+### contactField?
+
+> `optional` **contactField?**: [`ApplePaySheetErrorContactField`](#applepaysheeterrorcontactfield)
+
+***
+
+### message?
+
+> `optional` **message?**: `string`
+
+### ApplePaySheetErrorCode
+
+> **ApplePaySheetErrorCode** = *typeof* `ApplePaySheetErrorCodes`\[keyof *typeof* `ApplePaySheetErrorCodes`\]
+
+### ApplePaySheetErrorContactField
+
+> **ApplePaySheetErrorContactField** = *typeof* `ApplePaySheetErrorContactFields`\[keyof *typeof* `ApplePaySheetErrorContactFields`\]
+
+### ApplePayShippingType
+
+> **ApplePayShippingType** = *typeof* `ApplePayShippingTypes`\[keyof *typeof* `ApplePayShippingTypes`\]
+
+### ApplePayTokenResult
+
+> **ApplePayTokenResult** = [`ApplePayPaymentSummary`](#applepaypaymentsummary) & `object`
+
+The `applePayTokenGenerated` payload, also passed to `processPayment`.
+
+## Type Declaration
+
+### cardType?
+
+> `optional` **cardType?**: `string`
+
+Spreedly's `card_type`, e.g. `'visa'`.
+
+### isMerchantToken
+
+> **isMerchantToken**: `boolean`
+
+`true` when Apple issued a merchant token, which the merchant can charge for later
+merchant-initiated payments. `false` for a device token.
+
+### last4?
+
+> `optional` **last4?**: `string`
+
+Spreedly's `last_four_digits`: the last four digits of the device account number Apple created
+for the card, not of the card itself. For display, prefer `displayName`, which shows the
+card's own digits.
+
+### merchantTokenIdentifier?
+
+> `optional` **merchantTokenIdentifier?**: `string`
+
+The merchant token's identifier (`mpan_metadata.merchant_token_identifier`), when there is one.
+
+### mpanMetadata?
+
+> `optional` **mpanMetadata?**: `Record`\<`string`, `unknown`\>
+
+Spreedly's `mpan_metadata`, left out when empty (as it is for a device token). Use
+`isMerchantToken` to tell the token type.
+
+### paymentMethod
+
+> **paymentMethod**: `Record`\<`string`, `unknown`\>
+
+The Spreedly payment method as Core returned it, unfiltered. Card numbers are masked, but it
+can hold the shopper's name, addresses, email and phone.
+
+### sheetClosedEarly?
+
+> `optional` **sheetClosedEarly?**: `boolean`
+
+Only with `processPayment`: Apple closed the sheet before `processPayment` returned.
+
+### token
+
+> **token**: `string`
+
+The Spreedly payment method token.
+
+### ApplePayTotalUpdate
+
+> **ApplePayTotalUpdate** = `object`
+
+What `setTotal()` takes.
+
+## Properties
+
+### total
+
+> **total**: [`ApplePayLineItem`](#applepaylineitem)
+
+### ApplePayUnavailablePayload
+
+> **ApplePayUnavailablePayload** = `object`
+
+## Properties
+
+### reason
+
+> **reason**: [`ApplePayUnavailableReason`](#applepayunavailablereason)
+
+### ApplePayUnavailableReason
+
+> **ApplePayUnavailableReason** = *typeof* `ApplePayUnavailableReasons`\[keyof *typeof* `ApplePayUnavailableReasons`\]
+
+### ApplePayValidateMerchantRequest
+
+> **ApplePayValidateMerchantRequest** = `object`
+
+## Properties
+
+### validationURL
+
+> **validationURL**: `string`
+
 ### AuthDetails
 
 > **AuthDetails** = `object`
@@ -2767,9 +3494,7 @@ The signed authentication credentials passed to the SDK constructor
 (`new SpreedlyHostedFields(authDetails)` / `new SpreedlyExpressCheckout(authDetails)`).
 
 These identify your Spreedly environment and authorize each tokenization/recache
-request. Every field is required: the constructor validates them via
-`isValidAuthDetails`, and if any one is missing/empty it emits an
-`AUTH_VALIDATION_FAILED` telemetry event and throws
+request. Every field is required. If any field is missing or empty, the constructor throws
 `Invalid auth details. Ensure valid values for environment_key, certificate_token,
 nonce, signature, and timestamp are provided.`. The `nonce`, `signature`, and
 `timestamp` form a signed request that must be generated server-side (never in the
@@ -2814,6 +3539,263 @@ The signature produced server-side over the request (using the certificate's pri
 > **timestamp**: `string`
 
 The UTC timestamp that was included when generating the signature, used to bound the request's validity window. Required.
+
+### CashAppPayApprovedEvent
+
+> **CashAppPayApprovedEvent** = `object`
+
+Payload for `cashAppApproved`: Pay Kit's approval. Pass it to `tokenize()`.
+
+## Properties
+
+### customerProfile?
+
+> `optional` **customerProfile?**: `object`
+
+#### cashtag?
+
+> `optional` **cashtag?**: `string`
+
+#### id?
+
+> `optional` **id?**: `string`
+
+***
+
+### grants?
+
+> `optional` **grants?**: `object`
+
+#### onFile?
+
+> `optional` **onFile?**: `PayKitGrant`
+
+#### payment?
+
+> `optional` **payment?**: `PayKitGrant`
+
+***
+
+### referenceId?
+
+> `optional` **referenceId?**: `string`
+
+### CashAppPayButtonOptions
+
+> **CashAppPayButtonOptions** = `object`
+
+## Properties
+
+### label?
+
+> `optional` **label?**: `CashAppPayButtonLabel`
+
+***
+
+### shape?
+
+> `optional` **shape?**: `CashAppPayButtonShape`
+
+***
+
+### size?
+
+> `optional` **size?**: `CashAppPayButtonSize`
+
+***
+
+### theme?
+
+> `optional` **theme?**: `CashAppPayButtonTheme`
+
+***
+
+### width?
+
+> `optional` **width?**: `CashAppPayButtonWidth`
+
+### CashAppPayCheckoutOptions
+
+> **CashAppPayCheckoutOptions** = `object`
+
+## Properties
+
+### amount
+
+> **amount**: `number`
+
+Amount in the lowest currency unit (cents).
+
+***
+
+### currency?
+
+> `optional` **currency?**: `"USD"`
+
+***
+
+### referenceId?
+
+> `optional` **referenceId?**: `string`
+
+### CashAppPayCheckoutResult
+
+> **CashAppPayCheckoutResult** = `object`
+
+## Properties
+
+### error?
+
+> `optional` **error?**: `string`
+
+### CashAppPayConfig
+
+> **CashAppPayConfig** = `object`
+
+## Properties
+
+### authDetails
+
+> **authDetails**: [`AuthDetails`](#authdetails)
+
+***
+
+### button?
+
+> `optional` **button?**: [`CashAppPayButtonOptions`](#cashapppaybuttonoptions)
+
+***
+
+### clientId
+
+> **clientId**: `string`
+
+***
+
+### environment?
+
+> `optional` **environment?**: [`CashAppPayEnvironment`](#cashapppayenvironment)
+
+***
+
+### redirectURL
+
+> **redirectURL**: `string`
+
+***
+
+### referenceId?
+
+> `optional` **referenceId?**: `string`
+
+***
+
+### renderTarget
+
+> **renderTarget**: `string` \| `HTMLElement`
+
+***
+
+### scopeId
+
+> **scopeId**: `string`
+
+### CashAppPayEnvironment
+
+> **CashAppPayEnvironment** = `"sandbox"` \| `"production"`
+
+### CashAppPayError
+
+> **CashAppPayError** = `object`
+
+## Properties
+
+### code
+
+> **code**: [`CashAppPayErrorCode`](#cashapppayerrorcode)
+
+***
+
+### details?
+
+> `optional` **details?**: `unknown`
+
+***
+
+### message
+
+> **message**: `string`
+
+### CashAppPayErrorCode
+
+> **CashAppPayErrorCode** = `"CUSTOMER_REQUEST_FAILED"` \| `"DEVELOPER_ERROR"` \| `"INITIALIZATION_FAILED"` \| `"INVALID_CHECKOUT_OPTIONS"` \| `"INVALID_PAYMENT_METHOD"` \| `"NOT_APPROVED"` \| `"NOT_INITIALIZED"` \| `"RENDER_FAILED"` \| `"SDK_LOAD_FAILED"` \| `"TOKENIZATION_FAILED"` \| `"UPDATE_REJECTED"`
+
+### CashAppPayPaymentMethodData
+
+> **CashAppPayPaymentMethodData** = `Record`\<`string`, `unknown`\> & `object`
+
+Spreedly `payment_method` fields for `tokenize()`. `email` is required. `country` is `US`, the
+only supported value, and defaults to it. Other fields (`first_name`, `last_name`,
+`full_name`, `address1`, `city`, `state`, `zip`, `phone_number`, `metadata`, …) are optional
+and sent to Spreedly as given; Spreedly validates only `email` and `country`. See
+https://developer.spreedly.com/reference/create-payment-method for the full list.
+`payment_method_type` is always `cash_app_pay`.
+
+## Type Declaration
+
+### country?
+
+> `optional` **country?**: `"US"`
+
+### email
+
+> **email**: `string`
+
+### CashAppPaySetupResult
+
+> **CashAppPaySetupResult** = `object`
+
+## Properties
+
+### error?
+
+> `optional` **error?**: `string`
+
+### CashAppPayTokenGeneratedEvent
+
+> **CashAppPayTokenGeneratedEvent** = `object`
+
+Payload for `cashAppTokenGenerated`. Send `token` and `grantId` to your server.
+
+## Properties
+
+### grantId
+
+> **grantId**: `string`
+
+***
+
+### paymentMethod
+
+> **paymentMethod**: `Record`\<`string`, `unknown`\>
+
+***
+
+### token
+
+> **token**: `string`
+
+### CashAppPayTokenizeResult
+
+> **CashAppPayTokenizeResult** = `Partial`\<[`CashAppPayTokenGeneratedEvent`](#cashapppaytokengeneratedevent)\> & `object`
+
+What `tokenize()` resolves to: the `cashAppTokenGenerated` payload, or `{ error }`.
+
+## Type Declaration
+
+### error?
+
+> `optional` **error?**: `string`
 
 ### GooglePayAddress
 

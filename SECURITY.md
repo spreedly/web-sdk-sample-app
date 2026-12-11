@@ -86,7 +86,61 @@ Content-Security-Policy:
 
 **Note on `connect-src`:** The `pci.browser-intake-datadoghq.com` domain is required because the SDK sends anonymized telemetry (load times, error rates) to Datadog for operational monitoring. No card data is included in telemetry.
 
-**Additional CSP for offsite payments:** If you're using Braintree APM or Stripe APM, you'll also need to allow their respective domains. See the integration guides for [Braintree](./docs/offsite-payments/braintree/INTEGRATION_GUIDE.md) and [Stripe APM](./docs/offsite-payments/stripe-apm/INTEGRATION_GUIDE.md).
+**Other SDK features:** If you use PPCP, Google Pay, Apple Pay, Paze, Cash App Pay, or offsite payments etc, those flows load scripts from other origins. Add those URLs to `script-src`. Some of them also open frames or make their own network calls, so you may need the same hosts on `frame-src`, `child-src`, and `connect-src`. 
+
+Examples:
+
+- **PPCP:** `https://www.paypal.com` (sandbox: `https://www.sandbox.paypal.com`). PayPal's approval UI also opens popups and frames at runtime, so the extra directives often depend on `presentationMode`. The exact set varies by mode, so enable CSP reporting and check the violations against your own configuration before going live.
+- **Google Pay:** `https://pay.google.com` on `script-src`, `frame-src`, and `connect-src`. The payment sheet also needs other Google hosts on `connect-src`, and the button images need `https://www.gstatic.com` on `img-src`. See the [Google Pay CSP section](./docs/google-pay/INTEGRATION_GUIDE.md#content-security-policy-csp) for the full list and nonce-based CSP.
+- **Apple Pay:** `https://applepay.cdn-apple.com` on `script-src`, `frame-src`, and `img-src`, as Apple recommends, plus `https://core.spreedly.com` on `connect-src`, because the SDK creates the payment method from your page. See the [Apple Pay CSP section](./docs/apple-pay/INTEGRATION_GUIDE.md#content-security-policy-csp).
+- **Paze:** `https://checkout.paze.com` (sandbox: `https://checkout.wallet.cat.earlywarning.io`) on `script-src`, `connect-src`, and `frame-src`. See the [Paze integration guide](./docs/paze/INTEGRATION_GUIDE.md).
+- **Cash App Pay:** `https://kit.cash.app` (sandbox: `https://sandbox.kit.cash.app`) on `script-src`, `connect-src`, and `frame-src`, plus `https://core.spreedly.com` on `connect-src` because `tokenize()` creates the payment method from your page. See the [Cash App Pay CSP section](./docs/cash-app-pay/INTEGRATION_GUIDE.md#content-security-policy).
+- **Offsite:** Stripe APM needs `https://js.stripe.com`. Braintree needs `https://js.braintreegateway.com`. See [Stripe APM](./docs/offsite-payments/stripe-apm/INTEGRATION_GUIDE.md) and [Braintree](./docs/offsite-payments/braintree/INTEGRATION_GUIDE.md).
+
+#### Script inventory and change detection
+
+PPCP, Google Pay, Apple Pay and Cash App Pay each add a third-party script to your payment page. If that page takes card
+details, or embeds Spreedly's card iframes (Hosted Fields or the Express Checkout form), PCI DSS
+v4.0.1 6.4.3 and 11.6.1 apply to the scripts on it, and both became mandatory on 31 March 2025.
+The scripts inside Spreedly's iframes are not your page's scripts for these requirements.
+
+Requirement 6.4.3 has three elements: each payment page script must be authorized, its
+integrity must be assured, and it must appear in an inventory with written business or
+technical justification for why it is necessary. Requirement 11.6.1 is separate and adds
+change and tamper detection on the payment page as received by the consumer browser.
+
+Subresource Integrity is not a workable route to the integrity element here. PayPal's v6
+loader is served from a versionless URL (`https://www.paypal.com/web-sdk/v6/core`) and its
+contents change without the URL changing, so an `integrity` attribute would break checkout
+the next time PayPal ships. Google's `pay.js` (`https://pay.google.com/gp/p/js/pay.js`) and
+Block's Pay Kit (`https://kit.cash.app/v1/pay.js`, sandbox:
+`https://sandbox.kit.cash.app/v1/pay.js`) are served the same way. Apple's `apple-pay-sdk.js`
+is the exception: Apple publishes fixed versions
+(`https://applepay.cdn-apple.com/jsapi/vX.Y.Z/apple-pay-sdk.js`) with SRI hashes, so you can use
+`integrity` if you load a fixed version. Apple says never to use it with the auto-updating
+`1.latest` build. With `1.latest`, or with the other three scripts, meet that element with monitoring
+instead:
+
+- **Authorise it.** Whatever process you use to approve a script on a payment page, this
+  goes through it. That is the first element of 6.4.3.
+- **Inventory it.** Record the script - `https://www.paypal.com/web-sdk/v6/core` (sandbox:
+  `https://www.sandbox.paypal.com/web-sdk/v6/core`) for PPCP, `https://pay.google.com/gp/p/js/pay.js`
+  for Google Pay, `https://applepay.cdn-apple.com/jsapi/1.latest/apple-pay-sdk.js` (or the fixed
+  version you load) for Apple Pay, `https://kit.cash.app/v1/pay.js` (sandbox:
+  `https://sandbox.kit.cash.app/v1/pay.js`) for Cash App Pay - alongside the Spreedly SDK (and
+  `cashAppPay.js` when using Cash App Pay with Hosted Fields), with a
+  written business or technical justification. That is the third element of 6.4.3.
+- **Assure integrity and detect changes.** Monitor the payment page's HTTP headers and
+  script set for unauthorised modification. A client-side security or page-integrity tool
+  is the usual answer; a CSP report-only endpoint plus alerting is a workable minimum.
+  This covers the integrity element of 6.4.3 and is what 11.6.1 requires.
+- **Set the cadence.** 11.6.1 requires the detection mechanism to run at least weekly, or
+  at a frequency you define in a targeted risk analysis performed under Requirement 12.3.1.
+  Weekly is not the only permitted option.
+
+None of this is specific to Spreedly - it applies to any third-party script on a payment
+page. It is called out here because adding one is a required step of these integrations, and
+the obligation lands on you as the merchant, not on Spreedly, PayPal, Google, Apple or Block.
 
 ### 3. Serve Pages Over HTTPS
 

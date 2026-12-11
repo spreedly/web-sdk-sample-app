@@ -5,6 +5,22 @@ All notable changes to the Spreedly Web SDK will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Cash App Pay (`SpreedlyCashAppPay`)**: accept Cash App Pay through Block's Pay Kit, in both the Hosted Fields and Express Checkout bundles. See the [Cash App Pay Integration Guide](docs/cash-app-pay/INTEGRATION_GUIDE.md) and [API Reference](docs/cash-app-pay/API_REFERENCE.md).
+  - Load Pay Kit on your page, then get an instance with `await SpreedlyCashAppPay.load(config)`. `setup()` and `beginCheckout({ amount, currency, referenceId })` render the Cash App Pay button; the `button` options set its label, shape, size, theme and width.
+  - The shopper approves by QR code on desktop, or in the Cash App app on mobile, which returns them to your `redirectURL`. `cashAppApproved` delivers the approval.
+  - `tokenize(approved, paymentMethod)` creates a Spreedly `cash_app_pay` payment method and emits `cashAppTokenGenerated` with the token and the grant ID. `email` is required.
+  - Your server purchases with the token on your Afterpay gateway, passing the grant ID as `gateway_specific_fields.afterpay.grant_id`.
+  - Failures arrive on `cashAppError`. See [Errors](docs/cash-app-pay/INTEGRATION_GUIDE.md#errors) for every code and how to recover.
+- **Express Checkout**: `expressCheckout({ cashApp })` draws the Cash App Pay button in the wallet row above the card form, with `tokenizeCashApp()` and `restartCashApp()` on the Express Checkout instance. See [Cash App Pay inside Express Checkout](docs/cash-app-pay/INTEGRATION_GUIDE.md#cash-app-pay-inside-express-checkout).
+
+### Sample app
+
+- **Cash App Pay demo** (`/cash-app-pay/index.html`): pick products, approve in Cash App, **Tokenize**, then purchase on the Afterpay gateway. See the [Demo Guide](./docs/cash-app-pay/DEMO_GUIDE.md).
+
 ## [1.13.0] - 2026-12-02
 
 ### Added
