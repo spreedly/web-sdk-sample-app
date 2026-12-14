@@ -1581,6 +1581,6 @@ router.get('/cash-app-pay/config', getCashAppPayConfig);
  *       503:
  *         description: The server has no Afterpay gateway configured ({"error":"not_configured"})
  */
-router.post('/cash-app-pay-purchase', createCashAppPayPurchase);
+router.post('/cash-app-pay-purchase', purchaseRateLimit, createCashAppPayPurchase);
 
 export default router;

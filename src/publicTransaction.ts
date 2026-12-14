@@ -1,9 +1,8 @@
 import { RequestHandler } from 'express';
 
-// What the app sends back to a browser or mobile app about a Spreedly transaction. Core's
-// transaction body carries the gateway token, the request IP, callback and redirect URLs and the
-// payment method's full record. A caller who has those can drive Core's public offsite and 3DS
-// routes directly, so every /api/v1 response passes its `transaction` through this allowlist.
+// What the app sends back to a browser or mobile app about a Spreedly transaction. Every /api/v1
+// response passes its `transaction` through this allowlist, so the gateway token, the request IP,
+// callback and redirect URLs and the payment method's full record stay on the server.
 // The pages read only these fields, plus the ones the SDK's 3DS lifecycle needs when a page passes
 // a transaction to event.finalize(). Server code that needs other fields reads Core's body before
 // it is sent.
