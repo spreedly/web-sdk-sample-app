@@ -2,6 +2,17 @@ import axios, { AxiosError } from 'axios';
 import { Request, Response } from 'express';
 import { randomUUID } from 'crypto';
 import config from '../config';
+import { OWNER_MAX_ENTRIES, OWNER_TTL_MS, OwnerStore } from '../transactionOwners';
+import { SESSION_LIFETIME_MS, visitorIdOf } from '../visitorSession';
+
+const ownedOrders = new OwnerStore<true>({ ttlMs: OWNER_TTL_MS, maxEntries: OWNER_MAX_ENTRIES });
+
+const recordOwnedOrder = (res: Response, order: { id?: unknown } | undefined): void => {
+  if (typeof order?.id === 'string') ownedOrders.record(order.id, visitorIdOf(res), true);
+};
+
+const ownsOrder = (res: Response, orderId: string): boolean =>
+  ownedOrders.get(orderId, visitorIdOf(res)) === true;
 
 // PPCP by calling PayPal directly — Orders V2 and Vault v3. Does not go through Spreedly, so
 // there is no Spreedly transaction and no reporting. The Spreedly-brokered twin is ppcp-spreedly.ts.
@@ -238,6 +249,7 @@ export const createPPCPOrder = async (
         },
       }
     );
+    recordOwnedOrder(res, response.data);
     res.json(response.data);
   } catch (error) {
     handleError(error, res);
@@ -253,6 +265,10 @@ export const capturePPCPOrder = async (
   const orderId = req.params.orderId || '';
   if (!/^[a-zA-Z0-9]+$/.test(orderId)) {
     res.status(400).json({ error: 'Invalid order id format' });
+    return;
+  }
+  if (!ownsOrder(res, orderId)) {
+    res.status(404).json({ error: 'Not found' });
     return;
   }
   try {
@@ -285,7 +301,17 @@ interface VaultedToken {
   details?: Record<string, string>;
   completeDetails?: unknown;
 }
-const vaultedTokens: VaultedToken[] = [];
+const vaultedTokensByVisitor = new OwnerStore<VaultedToken[]>({
+  ttlMs: SESSION_LIFETIME_MS,
+  maxEntries: 10_000,
+});
+
+const vaultedTokensOf = (res: Response): VaultedToken[] => {
+  const visitorId = visitorIdOf(res);
+  const tokens = vaultedTokensByVisitor.get(visitorId, visitorId) || [];
+  vaultedTokensByVisitor.record(visitorId, visitorId, tokens);
+  return tokens;
+};
 
 // Flatten a PayPal payer object for display. The fields returned vary by endpoint and account, so
 // walk whatever arrived rather than assuming a shape.
@@ -365,7 +391,7 @@ export const createPPCPVaultPaymentToken = async (
     );
     const paypalSource = response.data?.payment_source?.paypal;
     const email = paypalSource?.email_address;
-    vaultedTokens.unshift({
+    vaultedTokensOf(res).unshift({
       id: response.data.id,
       // Setup tokens are PayPal-only — the SDK's vault flow mounts the PayPal button alone.
       wallet: 'paypal',
@@ -384,7 +410,7 @@ export const createPPCPVaultPaymentToken = async (
 // GET /api/v1/ppcp/vault/tokens — saved methods for the demo list. Never leaks the raw token id.
 export const listPPCPVaultTokens = async (_req: Request, res: Response): Promise<void> => {
   res.json({
-    tokens: vaultedTokens.map((t, index) => ({
+    tokens: vaultedTokensOf(res).map((t, index) => ({
       ref: index, // opaque handle the browser uses to charge; the real id stays server-side
       createdAt: t.createdAt,
       wallet: t.wallet,
@@ -403,7 +429,7 @@ export const chargePPCPVaultToken = async (
   res: Response
 ): Promise<void> => {
   const { ref, amount = '10.00', currency_code = 'USD', initiator = 'MERCHANT' } = req.body || {};
-  const token = vaultedTokens[Number(ref)];
+  const token = vaultedTokensOf(res)[Number(ref)];
   if (!token) {
     res.status(404).json({ error: 'No saved payment token for that ref' });
     return;
@@ -532,6 +558,7 @@ export const createPPCPVaultPurchaseOrder = async (
       body,
       { headers: paypalHeaders(accessToken, true) }
     );
+    recordOwnedOrder(res, response.data);
     res.json(response.data);
   } catch (error) {
     handleError(error, res);
@@ -549,6 +576,10 @@ export const capturePPCPVaultPurchaseOrder = async (
     res.status(400).json({ error: 'Invalid order id format' });
     return;
   }
+  if (!ownsOrder(res, orderId)) {
+    res.status(404).json({ error: 'Not found' });
+    return;
+  }
   try {
     const accessToken = await getPayPalAccessToken();
     const response = await axios.post(
@@ -563,7 +594,7 @@ export const capturePPCPVaultPurchaseOrder = async (
     const returned = data?.payment_source?.[source];
     const vaulted = returned?.attributes?.vault;
     if (vaulted?.id) {
-      vaultedTokens.unshift({
+      vaultedTokensOf(res).unshift({
         id: vaulted.id,
         wallet: source,
         createdAt: new Date().toISOString(),
