@@ -31,6 +31,7 @@ const purchaseGateways = () => [
   config.ebanxGatewayToken,
   config.braintreeGatewayToken,
   config.ppcpGatewayToken,
+  config.afterpayGatewayToken,
 ];
 
 const ppcpGateway = () => [config.ppcpGatewayToken];

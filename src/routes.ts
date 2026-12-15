@@ -1,4 +1,9 @@
 import { Router } from 'express';
+import config from './config';
+import { authParamsRateLimits, defaultRateLimit, purchaseRateLimit } from './rateLimits';
+import { recordsCreatedTransaction, requireOwnedTransaction } from './transactionOwners';
+import { createSessionHandler, requireVisitorSession } from './visitorSession';
+import { publicTransactionResponses } from './publicTransaction';
 import { getAuthParams } from './controllers/auth';
 import { 
   retainPaymentMethod, 
@@ -26,6 +31,10 @@ import {
   pazeSessionStepRateLimit,
   reviewPazeSession,
 } from './controllers/paze-sessions';
+import {
+  createCashAppPayPurchase,
+  getCashAppPayConfig,
+} from './controllers/cash-app-pay';
 import {
   applePayValidateRateLimit,
   createApplePayPurchase,
@@ -58,6 +67,45 @@ import {
 
 const router = Router();
 
+// Every /api/v1 route, per IP. Routes that create a transaction add purchaseRateLimit.
+router.use(defaultRateLimit);
+
+// Every `transaction` in a response goes out through an allowlist: never the gateway token, the
+// callback and redirect URLs or the full payment method record.
+router.use(publicTransactionResponses);
+
+const createsTransaction = [purchaseRateLimit, recordsCreatedTransaction];
+
+/**
+ * @swagger
+ * /api/v1/session:
+ *   post:
+ *     description: >
+ *       Starts a visitor session for a client that can't keep cookies (the mobile examples). Send
+ *       the returned value in the X-Visitor-Session header on every later call. Web pages get the
+ *       same session as an HttpOnly cookie when they load and don't call this.
+ *     tags: [Authentication]
+ *     produces:
+ *       - application/json
+ *     responses:
+ *       200:
+ *         description: A new visitor session
+ *         schema:
+ *           type: object
+ *           properties:
+ *             session:
+ *               type: string
+ *             header:
+ *               type: string
+ *               example: X-Visitor-Session
+ *             expiresIn:
+ *               type: number
+ *               description: Seconds until the session expires
+ *       429:
+ *         description: Too many requests
+ */
+router.post('/session', purchaseRateLimit, createSessionHandler(config.visitorSessionSecret));
+
 /**
  * @swagger
  * /api/v1/auth/params:
@@ -84,10 +132,14 @@ const router = Router();
  *             certificateToken:
  *               type: string
  *               description: Certificate token for authentication
+ *       401:
+ *         description: No visitor session (cookie or X-Visitor-Session header)
+ *       429:
+ *         description: Too many requests
  *       500:
  *         description: Error generating authentication parameters
  */
-router.get('/auth/params', getAuthParams);
+router.get('/auth/params', requireVisitorSession, ...authParamsRateLimits, getAuthParams);
 
 /**
  * @swagger
@@ -178,7 +230,7 @@ router.put('/payment_methods/:paymentMethodToken/retain', retainPaymentMethod);
  *       500:
  *         description: Error creating purchase transaction
  */
-router.post('/purchase', createPurchaseTransaction);
+router.post('/purchase', ...createsTransaction, createPurchaseTransaction);
 
 
 /**
@@ -224,7 +276,7 @@ router.post('/purchase', createPurchaseTransaction);
  *       500:
  *         description: Error processing purchase
  */
-router.post('/create-purchase-with-3ds', createPurchaseWith3DS);
+router.post('/create-purchase-with-3ds', ...createsTransaction, createPurchaseWith3DS);
 
 /**
  * @swagger
@@ -259,7 +311,7 @@ router.post('/create-purchase-with-3ds', createPurchaseWith3DS);
  *       500:
  *         description: Error processing purchase
  */
-router.post('/create-purchase-with-3ds-gateway-specific', createPurchaseWith3DSGatewaySpecific);
+router.post('/create-purchase-with-3ds-gateway-specific', ...createsTransaction, createPurchaseWith3DSGatewaySpecific);
 
 /**
  * @swagger
@@ -289,7 +341,7 @@ router.post('/create-purchase-with-3ds-gateway-specific', createPurchaseWith3DSG
  *       500:
  *         description: Error processing purchase
  */
-router.post('/simple-purchase', createSimplePurchase);
+router.post('/simple-purchase', ...createsTransaction, createSimplePurchase);
 
 /**
  * @swagger
@@ -322,7 +374,7 @@ router.post('/simple-purchase', createSimplePurchase);
  *       500:
  *         description: Error processing purchase
  */
-router.post('/stripe-radar-purchase', createStripeRadarPurchase);
+router.post('/stripe-radar-purchase', ...createsTransaction, createStripeRadarPurchase);
 
 /**
  * @swagger
@@ -346,7 +398,7 @@ router.post('/stripe-radar-purchase', createStripeRadarPurchase);
  *       500:
  *         description: Error completing transaction
  */
-router.post('/transactions/:transactionToken/complete', completeTransaction);
+router.post('/transactions/:transactionToken/complete', requireOwnedTransaction(), completeTransaction);
 
 /**
  * @swagger
@@ -370,7 +422,7 @@ router.post('/transactions/:transactionToken/complete', completeTransaction);
  *       500:
  *         description: Error retrieving transaction
  */
-router.get('/transactions/:transactionToken', getTransaction);
+router.get('/transactions/:transactionToken', requireOwnedTransaction(), getTransaction);
 
 /**
  * @swagger
@@ -419,7 +471,7 @@ router.get('/transactions/:transactionToken', getTransaction);
  *       500:
  *         description: Error creating purchase
  */
-router.post('/offsite-purchase', createOffsitePurchase);
+router.post('/offsite-purchase', ...createsTransaction, createOffsitePurchase);
 
 /**
  * @swagger
@@ -489,7 +541,7 @@ router.post('/offsite-callback', handleOffsiteCallback);
  *       500:
  *         description: Error creating pending purchase
  */
-router.post('/stripe-apm-purchase', createStripeAPMPurchase);
+router.post('/stripe-apm-purchase', ...createsTransaction, createStripeAPMPurchase);
 
 /**
  * @swagger
@@ -529,7 +581,7 @@ router.post('/stripe-apm-purchase', createStripeAPMPurchase);
  *       500:
  *         description: Error creating purchase
  */
-router.post('/create-purchase', createPurchase);
+router.post('/create-purchase', ...createsTransaction, createPurchase);
 
 /**
  * @swagger
@@ -579,7 +631,7 @@ router.post('/create-purchase', createPurchase);
  *       500:
  *         description: Error creating pending purchase
  */
-router.post('/braintree-purchase', createBraintreePurchase);
+router.post('/braintree-purchase', ...createsTransaction, createBraintreePurchase);
 
 /**
  * @swagger
@@ -622,7 +674,7 @@ router.post('/braintree-purchase', createBraintreePurchase);
  *       500:
  *         description: Error confirming transaction
  */
-router.post('/transactions/:transactionToken/confirm', confirmTransaction);
+router.post('/transactions/:transactionToken/confirm', requireOwnedTransaction(), confirmTransaction);
 
 /**
  * @swagger
@@ -660,7 +712,7 @@ router.post('/transactions/:transactionToken/confirm', confirmTransaction);
  *       500:
  *         description: Error creating purchase
  */
-router.post('/ach-purchase', createAchPurchase);
+router.post('/ach-purchase', ...createsTransaction, createAchPurchase);
 
 /**
  * @swagger
@@ -760,7 +812,7 @@ router.get('/ppcp/config', getPPCPConfig);
  *       500:
  *         description: Error creating order
  */
-router.post('/ppcp/orders', createPPCPOrder);
+router.post('/ppcp/orders', purchaseRateLimit, createPPCPOrder);
 
 /**
  * @swagger
@@ -825,7 +877,7 @@ router.post('/ppcp/orders/:orderId/capture', capturePPCPOrder);
  *       502:
  *         description: Spreedly did not return a PayPal order id
  */
-router.post('/ppcp/spreedly/orders', createSpreedlyPPCPOrder);
+router.post('/ppcp/spreedly/orders', purchaseRateLimit, createSpreedlyPPCPOrder);
 
 /**
  * @swagger
@@ -905,7 +957,7 @@ router.get('/ppcp/spreedly/orders/:orderId', getSpreedlyPPCPTransaction);
  *       502:
  *         description: Spreedly did not return a payment method or checkout_url
  */
-router.post('/ppcp/spreedly/vault/setup', createSpreedlyPPCPVaultSetup);
+router.post('/ppcp/spreedly/vault/setup', purchaseRateLimit, createSpreedlyPPCPVaultSetup);
 
 /**
  * @swagger
@@ -984,7 +1036,7 @@ router.delete('/ppcp/spreedly/vault/tokens/:ref', deleteSpreedlyPPCPVaultToken);
  *       200: { description: Charge attempted }
  *       404: { description: No saved payment method for that ref }
  */
-router.post('/ppcp/spreedly/vault/charge', chargeSpreedlyPPCPVaultToken);
+router.post('/ppcp/spreedly/vault/charge', purchaseRateLimit, chargeSpreedlyPPCPVaultToken);
 
 /**
  * @swagger
@@ -1006,7 +1058,11 @@ router.post('/ppcp/spreedly/vault/charge', chargeSpreedlyPPCPVaultToken);
  *       500:
  *         description: Error reading the transaction
  */
-router.get('/ppcp/spreedly/transactions/:transactionToken', getSpreedlyPPCPTransactionByToken);
+router.get(
+  '/ppcp/spreedly/transactions/:transactionToken',
+  requireOwnedTransaction(),
+  getSpreedlyPPCPTransactionByToken
+);
 
 
 /**
@@ -1035,6 +1091,7 @@ router.get('/ppcp/spreedly/transactions/:transactionToken', getSpreedlyPPCPTrans
  */
 router.post(
   '/ppcp/spreedly/transactions/:transactionToken/capture',
+  requireOwnedTransaction(),
   captureSpreedlyPPCPByTransaction
 );
 
@@ -1066,7 +1123,7 @@ router.post(
  *       500:
  *         description: Error creating setup token
  */
-router.post('/ppcp/vault/setup-token', createPPCPVaultSetupToken);
+router.post('/ppcp/vault/setup-token', purchaseRateLimit, createPPCPVaultSetupToken);
 
 /**
  * @swagger
@@ -1095,7 +1152,7 @@ router.post('/ppcp/vault/setup-token', createPPCPVaultSetupToken);
  *       500:
  *         description: Error creating payment token
  */
-router.post('/ppcp/vault/payment-token', createPPCPVaultPaymentToken);
+router.post('/ppcp/vault/payment-token', purchaseRateLimit, createPPCPVaultPaymentToken);
 
 /**
  * @swagger
@@ -1149,7 +1206,7 @@ router.get('/ppcp/vault/tokens', listPPCPVaultTokens);
  *       500:
  *         description: Error charging saved token
  */
-router.post('/ppcp/vault/charge', chargePPCPVaultToken);
+router.post('/ppcp/vault/charge', purchaseRateLimit, chargePPCPVaultToken);
 
 /**
  * @swagger
@@ -1187,7 +1244,7 @@ router.post('/ppcp/vault/charge', chargePPCPVaultToken);
  *       500:
  *         description: Error creating order
  */
-router.post('/ppcp/vault/purchase-order', createPPCPVaultPurchaseOrder);
+router.post('/ppcp/vault/purchase-order', purchaseRateLimit, createPPCPVaultPurchaseOrder);
 
 /**
  * @swagger
@@ -1229,7 +1286,7 @@ router.post('/ppcp/vault/purchase-order/:orderId/capture', capturePPCPVaultPurch
  *       500:
  *         description: Error creating payment method
  */
-router.post('/paze-payment-method', createPazePaymentMethod);
+router.post('/paze-payment-method', purchaseRateLimit, createPazePaymentMethod);
 
 /**
  * @swagger
@@ -1471,6 +1528,59 @@ router.get('/paze/web-config', getPazeWebConfig);
  *       400:
  *         description: Invalid token, amount (missing, not whole cents, or over 1500) or currency
  */
-router.post('/apple-pay/purchase', createApplePayPurchase);
+router.post('/apple-pay/purchase', ...createsTransaction, createApplePayPurchase);
+
+/**
+ * @swagger
+ * /api/v1/cash-app-pay/config:
+ *   get:
+ *     description: The Pay Kit client ID and scope (Cash App merchant ID) for the demo page.
+ *     tags: [Cash App Pay]
+ *     produces:
+ *       - application/json
+ *     responses:
+ *       200:
+ *         description: '{"clientId": string | null, "merchantId": string | null, "configured": boolean}'
+ */
+router.get('/cash-app-pay/config', getCashAppPayConfig);
+
+/**
+ * @swagger
+ * /api/v1/cash-app-pay-purchase:
+ *   post:
+ *     description: Purchase with a Cash App Pay payment method token on the Afterpay gateway. Sends the Cash App grant as gateway_specific_fields.afterpay.grant_id and this app's origin as popup_origin_url.
+ *     tags: [Cash App Pay]
+ *     produces:
+ *       - application/json
+ *     parameters:
+ *       - in: body
+ *         name: body
+ *         required: true
+ *         schema:
+ *           type: object
+ *           properties:
+ *             payment_method_token:
+ *               type: string
+ *             grant_id:
+ *               type: string
+ *               description: grantId from the SDK's cashAppTokenGenerated event (GRG_…)
+ *             amount:
+ *               type: integer
+ *               description: Amount in cents, from 1 to 20500
+ *             currency_code:
+ *               type: string
+ *               description: USD only
+ *             order_id:
+ *               type: string
+ *               description: Optional, at most 255 characters
+ *     responses:
+ *       200:
+ *         description: '{"succeeded": boolean, "token": string, "state": string, "message": string, "amount": integer}'
+ *       422:
+ *         description: Missing token or grant ID, invalid amount or order ID, or non-USD currency. A purchase the gateway declines answers with Spreedly's status and the same fields as 200.
+ *       503:
+ *         description: The server has no Afterpay gateway configured ({"error":"not_configured"})
+ */
+router.post('/cash-app-pay-purchase', purchaseRateLimit, createCashAppPayPurchase);
 
 export default router;

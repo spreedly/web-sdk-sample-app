@@ -1,4 +1,5 @@
 import dotenv from 'dotenv';
+import { randomBytes } from 'crypto';
 import { parseClientContextKey } from './paze/clientContext';
 import {
   isPazeEnvironment,
@@ -165,6 +166,49 @@ const resolvePazeEnvironment = (): PazeEnvironment | null => {
 };
 const pazeEnvironment = resolvePazeEnvironment();
 
+const resolveVisitorSessionSecret = (): string => {
+  const secret = process.env.VISITOR_SESSION_SECRET || '';
+  if (!secret) {
+    if (process.env.DYNO) throw new Error('VISITOR_SESSION_SECRET is required on Heroku');
+    console.warn('VISITOR_SESSION_SECRET is not set; using a random secret for this process');
+    return randomBytes(32).toString('hex');
+  }
+  if (secret.length < 32) throw new Error('VISITOR_SESSION_SECRET is too short');
+  return secret;
+};
+
+export interface RateLimitConfig {
+  // Every /api/v1 route, per IP.
+  defaultPerMinute: number;
+  // Routes that create a transaction or a visitor session, per IP.
+  purchasePerMinute: number;
+  // GET /auth/params, per IP and per visitor.
+  authPerMinute: number;
+  // GET /auth/params, per IP over an hour.
+  authPerHour: number;
+  // GET /auth/params, across all callers over an hour.
+  authMaxPerHour: number;
+  // Auth params issued per minute, across all callers, above which the issuance log warns.
+  authIssueWarnPerMinute: number;
+}
+
+const positiveInt = (name: string, fallback: number): number => {
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === '') return fallback;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 1) throw new Error(`${name} must be a positive integer`);
+  return value;
+};
+
+const resolveRateLimits = (): RateLimitConfig => ({
+  defaultPerMinute: positiveInt('RATE_LIMIT_DEFAULT_PER_MIN', 60),
+  purchasePerMinute: positiveInt('RATE_LIMIT_PURCHASE_PER_MIN', 10),
+  authPerMinute: positiveInt('RATE_LIMIT_AUTH_PER_MIN', 10),
+  authPerHour: positiveInt('RATE_LIMIT_AUTH_PER_HOUR', 60),
+  authMaxPerHour: positiveInt('AUTH_PARAMS_MAX_PER_HOUR', 1000),
+  authIssueWarnPerMinute: positiveInt('AUTH_PARAMS_WARN_PER_MIN', 100),
+});
+
 const resolveSdkBaseUrl = (): string => {
   const raw = process.env.SDK_BASE_URL;
   if (!raw) return PRODUCTION_SDK_BASE_URL;
@@ -196,6 +240,8 @@ interface Config {
   appOrigins: ReadonlySet<string>;
   edgeGuard: EdgeGuardConfig | null;
   basicAuth: BasicAuthConfig | null;
+  visitorSessionSecret: string;
+  rateLimits: RateLimitConfig;
   privateKey: string;
   certificateToken: string;
   spreedlyEnvironmentKey: string;
@@ -207,6 +253,10 @@ interface Config {
   paypalGatewayToken: string;
   ebanxGatewayToken: string;
   braintreeGatewayToken: string;
+  // Cash App Pay purchases run on an Afterpay gateway.
+  afterpayGatewayToken: string;
+  cashAppClientId: string;
+  cashAppMerchantId: string;
   // PPCP (PayPal Complete Payments) — interim direct-to-PayPal spike (sandbox).
   paypalPpcpClientId: string;
   paypalPpcpClientSecret: string;
@@ -250,6 +300,8 @@ const config: Config = {
   appOrigins: new Set([...corsAllowedOrigins, publicAppOrigin]),
   edgeGuard: resolveEdgeGuard(),
   basicAuth: resolveBasicAuth(),
+  visitorSessionSecret: resolveVisitorSessionSecret(),
+  rateLimits: resolveRateLimits(),
   privateKey: process.env.PRIVATE_KEY_NEW || '',
   certificateToken: process.env.CERTIFICATE_TOKEN_NEW || '',
   spreedlyEnvironmentKey: process.env.SPREEDLY_ENVIRONMENT_KEY_NEW || '',
@@ -261,6 +313,9 @@ const config: Config = {
   paypalGatewayToken: process.env.PAYPAL_GATEWAY_TOKEN_NEW || '',
   ebanxGatewayToken: process.env.EBANX_GATEWAY_TOKEN_NEW || '',
   braintreeGatewayToken: process.env.BRAINTREE_GATEWAY_TOKEN_NEW || '',
+  afterpayGatewayToken: process.env.AFTERPAY_GATEWAY_TOKEN_NEW || '',
+  cashAppClientId: process.env.CASH_APP_CLIENT_ID_NEW || '',
+  cashAppMerchantId: process.env.CASH_APP_MERCHANT_ID_NEW || '',
   // PPCP interim spike — see ppcp/integration-plan/07-interim-direct-order-spike.md
   paypalPpcpClientId: process.env.PAYPAL_PPCP_CLIENT_ID_NEW || '',
   paypalPpcpClientSecret: process.env.PAYPAL_PPCP_CLIENT_SECRET_NEW || '',
