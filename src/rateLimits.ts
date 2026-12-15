@@ -32,6 +32,8 @@ const byVisitor: Options['keyGenerator'] = (_req, res) =>
 
 const everyone: Options['keyGenerator'] = () => 'all';
 
+export const siteRateLimit = limiter(config.rateLimits.sitePerMinute, byIp);
+
 export const defaultRateLimit = limiter(
   config.rateLimits.defaultPerMinute,
   byIp

@@ -198,6 +198,7 @@ test.describe('The visitor session secret and rate limits', () => {
   });
 
   for (const name of [
+    'RATE_LIMIT_SITE_PER_MIN',
     'RATE_LIMIT_DEFAULT_PER_MIN',
     'RATE_LIMIT_PURCHASE_PER_MIN',
     'RATE_LIMIT_AUTH_PER_MIN',

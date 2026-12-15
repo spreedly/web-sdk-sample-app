@@ -49,7 +49,8 @@ Do not reintroduce `POST /api/v1/payment_methods` as a forwarder to
   `client_secret`; never the gateway token, IP, callback/redirect URLs, gateway ids, fingerprint,
   shipping details or metadata. A page that needs another field must add it there. Server code reads
   Core's full body before responding.
-- **Rate limits** (`src/rateLimits.ts`), per IP, bare 429: every `/api/v1` route
+- **Rate limits** (`src/rateLimits.ts`), per IP, bare 429: every request from the visitor session
+  middleware on, pages and static files included (`RATE_LIMIT_SITE_PER_MIN`, 1000), every `/api/v1` route
   (`RATE_LIMIT_DEFAULT_PER_MIN`, 60), routes that create a transaction or a session
   (`RATE_LIMIT_PURCHASE_PER_MIN`, 10, one shared count), `/auth/params` per IP and per visitor
   (`RATE_LIMIT_AUTH_PER_MIN`, 10), and over an hour per IP (`RATE_LIMIT_AUTH_PER_HOUR`, 60) and
