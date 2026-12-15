@@ -178,6 +178,8 @@ const resolveVisitorSessionSecret = (): string => {
 };
 
 export interface RateLimitConfig {
+  // Every request that reaches the visitor session middleware, per IP.
+  sitePerMinute: number;
   // Every /api/v1 route, per IP.
   defaultPerMinute: number;
   // Routes that create a transaction or a visitor session, per IP.
@@ -201,6 +203,7 @@ const positiveInt = (name: string, fallback: number): number => {
 };
 
 const resolveRateLimits = (): RateLimitConfig => ({
+  sitePerMinute: positiveInt('RATE_LIMIT_SITE_PER_MIN', 1000),
   defaultPerMinute: positiveInt('RATE_LIMIT_DEFAULT_PER_MIN', 60),
   purchasePerMinute: positiveInt('RATE_LIMIT_PURCHASE_PER_MIN', 10),
   authPerMinute: positiveInt('RATE_LIMIT_AUTH_PER_MIN', 10),
