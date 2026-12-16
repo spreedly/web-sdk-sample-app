@@ -2,17 +2,13 @@ import { expect, Page } from "@playwright/test";
 import { SELECTORS } from "../util/test-constants";
 import { landingPage } from "./landingPage";
 
-// Page object for the Afterpay flow (afterpay/index.html) and its return page
-// (offsite-payments/handle_redirect.html).
 export const afterpayPage = {
-  // Landing page card -> Afterpay page.
   open: async (page: Page, baseUrl: string) => {
     await page.goto(baseUrl);
     await landingPage.clickOnAfterpayButton(page);
     await expect(page).toHaveURL(/\/afterpay\/index\.html/);
   },
 
-  // Direct navigation, e.g. to run the page with Express Checkout (?sdk=express-checkout).
   goto: async (page: Page, query: string = '') => {
     await page.goto(`/afterpay/index.html${query}`);
   },
@@ -34,8 +30,7 @@ export const afterpayPage = {
     await page.locator(SELECTORS.AFTERPAY_AMOUNT_INPUT).fill(amount);
   },
 
-  // The page shows the form once the SDK has loaded, or its error state when the SDK has no
-  // SpreedlyAfterpay. Resolves whether SpreedlyAfterpay is there, so a test can skip itself.
+  // Resolves false when the loaded SDK has no SpreedlyAfterpay.
   waitUntilReady: async (page: Page): Promise<boolean> => {
     await expect(
       page.locator(`${SELECTORS.AFTERPAY_PAYMENT_SECTION}, #error-state`).locator('visible=true')
@@ -55,15 +50,13 @@ export const afterpayPage = {
     await page.waitForURL(url => /afterpay\.com/i.test(url.hostname), { timeout });
   },
 
-  // Replace the backend's Afterpay config (what getAfterpayConfig reads). Call before the page
-  // loads. A non-200 status makes getAfterpayConfig reject, so the SDK shows its fallback.
+  // Call before the page loads.
   mockMerchantConfig: async (page: Page, status: number, body: object) => {
     await page.route('**/api/v1/afterpay/merchant-config', route =>
       route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
     );
   },
 
-  // Stand in for Afterpay's messaging script: define <square-placement> and record the URL.
   stubMessagingScript: async (page: Page) => {
     const requested: string[] = [];
     await page.route('https://js*.squarecdn.com/**', route => {
@@ -77,16 +70,12 @@ export const afterpayPage = {
     return requested;
   },
 
-  // Replace the backend purchase call, so a test can drive the page's handling of any
-  // response without needing a working Afterpay gateway.
   mockPurchase: async (page: Page, status: number, body: object) => {
     await page.route('**/api/v1/create-purchase', route =>
       route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
     );
   },
 
-  // Return page: the backend call that reads the transaction is replaced, so each outcome
-  // can be shown without an Afterpay sandbox approval.
   openReturnPage: async (page: Page, transaction: object | null, status: number = 200) => {
     await page.route('**/api/v1/transactions/*', route =>
       route.fulfill({
@@ -110,8 +99,7 @@ export const afterpayPage = {
 
   getCaptureButton: (page: Page) => page.locator(SELECTORS.REDIRECT_CAPTURE_BUTTON),
 
-  // Replace the backend capture call and record the transaction token it was made for. Call it
-  // before openReturnPage. (The transaction read mock only matches /transactions/<token>.)
+  // Call before openReturnPage.
   mockCapture: async (page: Page, status: number, body: object) => {
     const captured: string[] = [];
     await page.route('**/api/v1/transactions/*/capture', route => {

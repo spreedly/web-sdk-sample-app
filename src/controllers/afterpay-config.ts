@@ -2,10 +2,7 @@ import axios from 'axios';
 import { Request, Response } from 'express';
 import config from '../config';
 
-// GET /api/v1/afterpay/merchant-config — the backend endpoint behind SpreedlyAfterpay's
-// `getAfterpayConfig`. Calls Afterpay's GET /v2/configuration with your Afterpay merchant ID and
-// secret key (the credentials of your Spreedly Afterpay gateway), caches the answer for a day as
-// Afterpay recommends, and returns only public values. The secret key never leaves the server.
+// Afterpay recommends caching GET /v2/configuration for a day.
 const AFTERPAY_API_BASE = {
   sandbox: 'https://global-api-sandbox.afterpay.com',
   production: 'https://global-api.afterpay.com',
@@ -44,7 +41,6 @@ export const getAfterpayMerchantConfig = async (_req: Request, res: Response): P
     const response = await axios.get<AfterpayConfigurationResponse>(
       `${AFTERPAY_API_BASE[environment]}/v2/configuration`,
       {
-        // Repeated `include` parameters, as Afterpay expects.
         params: new URLSearchParams([
           ['include', 'publicid'],
           ['include', 'paybyinstallment'],
@@ -59,7 +55,6 @@ export const getAfterpayMerchantConfig = async (_req: Request, res: Response): P
     );
     data = response.data;
   } catch (error) {
-    // Afterpay's status only; its body and the request (with credentials) are not passed on.
     const status = axios.isAxiosError(error) ? error.response?.status : undefined;
     console.error('Afterpay GET /v2/configuration failed', status ?? (error as Error).message);
     res.status(502).json({ error: 'Could not read the Afterpay configuration.' });
@@ -92,9 +87,6 @@ export const getAfterpayMerchantConfig = async (_req: Request, res: Response): P
   res.json(body);
 };
 
-// The page needs the Afterpay gateway token to hand to the SDK. A gateway token identifies the
-// gateway and authorizes nothing by itself (purchases need the server's API credentials), so a
-// merchant page can hold it. 404 until AFTERPAY_GATEWAY_TOKEN_NEW is set.
 export const getAfterpayGatewayToken = (_req: Request, res: Response): void => {
   if (!config.afterpayGatewayToken) {
     res.status(404).json({ error: 'Afterpay gateway is not configured on the server' });

@@ -359,7 +359,6 @@
           transaction.gateway_type === 'afterpay';
         if (isAfterpay) {
           useAfterpayNavigation();
-          // An approved Afterpay purchase stays `processing` until it is captured.
           if (resultType === 'processing') {
             offerAfterpayCapture(transaction);
           }
@@ -374,8 +373,7 @@
       }
     });
     
-    // Afterpay returns here too, but its flow lives at /afterpay/, not the offsite hub that
-    // the relative default links point to. Absolute paths so this works from any host.
+    // Afterpay's page is at /afterpay/, not in the offsite payments hub.
     function useAfterpayNavigation() {
       document.getElementById('new-payment-link').href = '/afterpay/index.html';
       document.getElementById('home-link').href = '/index.html';
@@ -383,15 +381,14 @@
       if (logo) logo.href = '/index.html';
     }
 
-    // Shows the capture button for an approved Afterpay purchase. The capture response is the
-    // outcome of the payment (the purchase itself stays `processing`), so it replaces the card.
+    // The purchase stays `processing` after capture, so the capture response is the outcome.
     function offerAfterpayCapture(purchase) {
       const section = document.getElementById('capture-section');
       const button = document.getElementById('capture-btn');
       section.classList.remove('hidden');
 
       button.addEventListener('click', async () => {
-        // One capture per click: a repeated capture can create a second capture record.
+        // A repeated capture can create a second capture record.
         button.disabled = true;
         button.textContent = 'Capturing...';
         try {
@@ -406,13 +403,11 @@
             message: captured
               ? 'The Afterpay payment has been captured.'
               : capture.message || 'Afterpay did not capture the payment.',
-            // Payment method and gateway come from the purchase when the capture omits them.
             transaction: { ...purchase, ...capture },
             transactionToken: capture.token,
             extraRows: [['Captured purchase', purchase.token]],
           });
         } catch (error) {
-          // Nothing was captured, or Core never answered: let the customer try again.
           button.disabled = false;
           button.textContent = 'Capture payment';
           const errorMessage = document.getElementById('error-message');
@@ -452,8 +447,7 @@
       const detailsContent = document.getElementById('details-content');
       const errorMessage = document.getElementById('error-message');
       
-      // Update card styling. The classes are reset first because the card can be drawn twice
-      // (an Afterpay capture replaces the processing result).
+      // Reset first: the card is drawn again after an Afterpay capture.
       card.className = 'redirect-card';
       card.classList.add(type);
       

@@ -46,7 +46,7 @@ shows a standard installment message instead of Afterpay's own messaging.
 const afterpay = new SpreedlyAfterpay({
   environmentKey,
   gatewayToken,                       // GET /api/v1/afterpay/gateway
-  getAuthDetails,                     // fresh Spreedly auth details for every request
+  getAuthDetails,                     // fresh Spreedly auth details, fetched on each click
   getAfterpayConfig: () => axios.get('/api/v1/afterpay/merchant-config').then(r => r.data),
   amount: '50.00',
 });
@@ -80,13 +80,11 @@ recommends, and returns only public values:
 { "environment": "sandbox", "mpid": "...", "currency": "USD", "minAmount": "1.00", "maxAmount": "2000.00" }
 ```
 
-`placementIds` is added when you set placement IDs. The secret key never leaves the server.
-Without credentials the route answers `503`. If Afterpay's API fails it answers `502`.
+`placementIds` is added when you set placement IDs. Without credentials the route answers `503`. If Afterpay's API fails it answers `502`.
 
 ### `GET /api/v1/afterpay/gateway`
 
-Returns the Afterpay gateway token for the page. A gateway token identifies the gateway; it
-doesn't authorize anything by itself.
+Returns the Afterpay gateway token for the page.
 
 ### `POST /api/v1/create-purchase`
 
@@ -111,10 +109,10 @@ return data.transaction.checkout_url;
 - The server sets `callback_url` itself and only accepts a `redirect_url` on one of this app's
   origins (`400` otherwise). Without `redirect_url` it uses its own return page on
   `PUBLIC_APP_ORIGIN`.
-- Spreedly needs a return URL it can reach over `https`, so when the app runs on `http://localhost`
-  the page leaves out `redirect_url` and the server's return page is used.
-- The page checks `gateway_type` so a misconfigured gateway token can never send the customer
-  somewhere other than Afterpay. The SDK only follows an `https` `checkout_url`.
+- Spreedly rejects `http://localhost` return URLs, so on `localhost` the page leaves out
+  `redirect_url` and the server's return page is used.
+- The page checks `gateway_type`, because a wrong gateway token can run the purchase on another
+  gateway.
 - Without `AFTERPAY_GATEWAY_TOKEN_NEW` the route answers `503`.
 
 ### `POST /api/v1/transactions/:transactionToken/capture`
@@ -132,7 +130,7 @@ An approved Afterpay purchase stays `processing` until it is captured. For an Af
 `processing`, the page shows **Capture payment**. The capture response is the outcome of the
 payment, because the purchase itself stays `processing`.
 
-- A declined capture shows as "Capture Failed" with the reason Afterpay gave.
+- A declined capture shows as "Capture Failed" with the capture transaction's message.
 - Any other error leaves the purchase `processing` and the button available again.
 - The button is disabled while the capture runs, because a repeated capture can create a second
   capture record.
@@ -148,7 +146,9 @@ Afterpay Integration Guide).
 - The page with both SDK bundles, showing the button and the standard installment message when the
   server has no Afterpay credentials.
 - Afterpay's messaging with your Afterpay settings, and the button hidden outside your limits.
-- What happens when the purchase fails, runs on another gateway or returns a non-`https`
+- The Button type and Button color pickers.
+- A missing customer name.
+- What happens when the purchase fails, runs on another gateway or returns an invalid
   `checkout_url`.
 - The return page for succeeded, pending, failed and missing transactions.
 - Capture: a succeeded capture, a declined capture, a failed capture that can be retried, and no

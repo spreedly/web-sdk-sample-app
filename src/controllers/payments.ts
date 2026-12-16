@@ -373,10 +373,7 @@ export const getTransaction = async (req: Request, res: Response): Promise<void>
 
 const NOT_AFTERPAY = { error: 'Only transactions on the Afterpay gateway can be captured here' };
 
-// Capture an approved Afterpay purchase (full amount). The page sends only the transaction
-// token. The transaction is read from Core first, so this route can't capture a purchase on
-// any other gateway. Core's own status and body come back as they are: a declined capture is
-// a 422 that still carries the capture transaction.
+// A declined capture is a 422 that still carries the capture transaction.
 export const captureAfterpayTransaction = async (req: Request, res: Response): Promise<void> => {
   const transactionToken = req.params.transactionToken;
   if (!isSpreedlyToken(transactionToken)) {
@@ -462,7 +459,6 @@ export const createStripeAPMPurchase = async (req: Request, res: Response): Prom
 export const createPurchase = async (req: Request, res: Response): Promise<void> => {
   const gateway_key = getGatewayKey(req.body.gateway || 'spreedly');
   if (!gateway_key) {
-    // An empty token would call /v1/gateways//purchase.json, which fails with a confusing error.
     res.status(503).json({
       error: `Gateway token for "${req.body.gateway || 'spreedly'}" is not configured on the server.`,
     });

@@ -264,7 +264,7 @@ interface Config {
   stripeGatewayToken: string;
   paypalGatewayToken: string;
   ebanxGatewayToken: string;
-  // Afterpay API credentials for GET /v2/configuration (server only).
+  // Afterpay API credentials, used for GET /v2/configuration.
   afterpayMerchantId: string;
   afterpaySecretKey: string;
   afterpayEnvironment: 'sandbox' | 'production';
@@ -333,7 +333,6 @@ const config: Config = {
   afterpayMerchantId: process.env.AFTERPAY_MERCHANT_ID || '',
   afterpaySecretKey: process.env.AFTERPAY_SECRET_KEY || '',
   afterpayEnvironment: process.env.AFTERPAY_ENVIRONMENT === 'production' ? 'production' : 'sandbox',
-  // Optional Business Hub placement IDs for Afterpay's product and cart messaging.
   afterpayPlacementIds: {
     product: process.env.AFTERPAY_PLACEMENT_ID_PRODUCT || '',
     cart: process.env.AFTERPAY_PLACEMENT_ID_CART || '',

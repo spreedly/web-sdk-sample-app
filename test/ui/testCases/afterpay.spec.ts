@@ -3,8 +3,6 @@ import { MONOREPO_URLS } from '../util/urls';
 import { afterpayPage } from '../pages/afterpayPage';
 import { SELECTORS } from '../util/test-constants';
 
-// The page runs on SpreedlyAfterpay. These tests skip themselves when the loaded SDK has no
-// SpreedlyAfterpay.
 const NO_CREDENTIALS = { error: 'Afterpay API credentials are not configured.' };
 
 const MERCHANT_CONFIG = {
@@ -93,8 +91,6 @@ test.describe('afterpay page (SpreedlyAfterpay)', () => {
     await expect(afterpayPage.getStatusMessage(page)).toContainText('CUSTOMER_INVALID');
   })
 
-  // The purchase call is replaced here, so these only need the SDK to create the payment
-  // method, not a working Afterpay gateway.
   test.describe('purchase response handling', () => {
     test('a purchase handled by another gateway is not followed', async ({ page }) => {
       await afterpayPage.mockMerchantConfig(page, 503, NO_CREDENTIALS);
@@ -132,9 +128,7 @@ test.describe('afterpay page (SpreedlyAfterpay)', () => {
     })
   })
 
-  // Needs a working Afterpay gateway behind the sample app (AFTERPAY_GATEWAY_TOKEN_NEW).
-  // It only checks the redirect to Afterpay's hosted checkout. Approving the order on
-  // Afterpay's sandbox pages is not automated.
+  // Needs AFTERPAY_GATEWAY_TOKEN_NEW. Stops at Afterpay's checkout page.
   test('the SDK button redirects the customer to the Afterpay checkout', async ({ page }) => {
     await afterpayPage.open(page, MONOREPO_URLS.BASE);
     await ready(page);
@@ -144,8 +138,6 @@ test.describe('afterpay page (SpreedlyAfterpay)', () => {
 
 })
 
-// What the customer sees when Afterpay sends them back (handle_redirect.html). The transaction
-// read is replaced, so every outcome can be shown without an Afterpay sandbox approval.
 test.describe('afterpay return page', () => {
   const afterpayTransaction = (fields: object) => ({
     token: 'TXN_TEST',
@@ -191,8 +183,6 @@ test.describe('afterpay return page', () => {
     await expect(afterpayPage.getReturnNewPaymentLink(page)).not.toHaveAttribute('href', '/afterpay/index.html');
   })
 
-  // An approved Afterpay purchase stays `processing` until it is captured, and the capture
-  // response is the outcome of the payment. The capture call is replaced in these tests.
   test.describe('capture', () => {
     const processing = () => afterpayTransaction({ state: 'processing', succeeded: false, amount: 5000, currency_code: 'USD' });
 

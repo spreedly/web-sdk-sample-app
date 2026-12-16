@@ -1,23 +1,10 @@
 /**
  * Afterpay - Spreedly Web SDK Demo
- *
- * SpreedlyAfterpay draws the Afterpay checkout button and Afterpay's On-Site Messaging.
- * `getAfterpayConfig` asks this app's backend for your Afterpay settings; the backend calls
- * Afterpay's GET /v2/configuration with your Afterpay merchant ID and secret key and returns the
- * MPID, currency and limits. A click creates the Spreedly `afterpay` payment method;
- * `createCheckout` asks the backend for the purchase and returns its checkout_url, and the SDK sends
- * the shopper there. Afterpay returns the shopper to offsite-payments/handle_redirect.html, which
- * shows the result and offers the capture.
- *
- * What this page supplies: the gateway token, fresh auth details for each Spreedly request, the
- * backend call for the Afterpay settings, the amount, the shopper's details, and the backend call
- * that creates the purchase. If the Afterpay settings can't be loaded, the button still works and
- * the SDK shows a standard installment message.
+ * Uses SpreedlyAfterpay to show the Afterpay button and Afterpay's On-Site Messaging.
  */
 (function () {
   const BUTTON_CONTAINER_ID = 'spreedly-afterpay-button';
   const MESSAGING_CONTAINER_ID = 'spreedly-afterpay-messaging';
-  // This page is a cart/checkout page. A merchant uses 'product' on product pages.
   const MESSAGING_PAGE_TYPE = 'cart';
   const CURRENCY = 'USD';
   const EXPECTED_GATEWAY_TYPE = 'afterpay';
@@ -27,8 +14,6 @@
 
   const el = id => document.getElementById(id);
 
-  // The status line is for the customer: only what they need to act on. SDK events go to the
-  // console for developers.
   function status(message, type = 'info') {
     SpreedlyUtils.showStatus('spreedly-afterpay-status', message, type);
   }
@@ -44,7 +29,6 @@
       : String(amount);
   }
 
-  // Customer-facing text for each afterpayError code; the code stays in brackets for support.
   function customerError(code) {
     switch (code) {
       case 'CUSTOMER_INVALID':
@@ -58,7 +42,6 @@
     }
   }
 
-  // A short note under the messaging when Afterpay's own messaging can't be shown.
   function showMessagingNote(message) {
     const note = el('spreedly-afterpay-messaging-source');
     if (document.querySelector(`#${MESSAGING_CONTAINER_ID} square-placement`)) {
@@ -85,7 +68,7 @@
     }
   }
 
-  // Fresh auth for every Spreedly request the SDK makes: Spreedly uses up a nonce each time.
+  // Each set of auth details can be used only once, so fetch new ones every time.
   async function getAuthDetails() {
     const params = await SpreedlyUtils.fetchAuthParams();
     return {
@@ -105,7 +88,6 @@
     };
   }
 
-  // The merchant backend creates the purchase on the Afterpay gateway; the SDK follows the URL.
   async function createCheckout(token) {
     const amount = Math.round(parseFloat(el('amount-input').value) * 100);
     const baseUrl = getRedirectOrigin();
@@ -121,7 +103,7 @@
       },
     });
     const transaction = response.data?.transaction;
-    // An unknown or misconfigured gateway can land on another gateway; never follow its URL.
+    // Only redirect when the purchase ran on the Afterpay gateway.
     if (transaction && transaction.gateway_type !== EXPECTED_GATEWAY_TYPE) {
       throw new Error('Purchase was not handled by the Afterpay gateway.');
     }
@@ -138,7 +120,6 @@
     el('spreedly-afterpay-button-color').disabled = !enabled;
   }
 
-  // Draws the button and messaging again with the chosen button type and color.
   function redraw() {
     if (mounting) return;
     if (afterpay) {
@@ -162,7 +143,6 @@
         environmentKey: authParams.environmentKey,
         gatewayToken: await fetchGatewayToken(),
         getAuthDetails,
-        // This app plays the merchant backend: it reads Afterpay's /v2/configuration server-side.
         getAfterpayConfig: () =>
           axios.get('/api/v1/afterpay/merchant-config').then(response => response.data),
         amount: el('amount-input').value,
@@ -191,7 +171,6 @@
         status("Afterpay isn't available for this order.", 'info');
       }
     });
-    // Back in range: the button is shown again, so the note goes.
     instance.on('afterpayReady', clearStatus);
     instance.on('afterpayButtonClicked', () => status('Taking you to Afterpay…', 'info'));
     instance.on('afterpayTokenGenerated', ({ token }) => console.info('afterpayTokenGenerated', token));
@@ -211,12 +190,9 @@
     setPickersEnabled(true);
     showMessagingNote(message);
 
-    // The error and unavailable events already updated the status line; keep whatever did draw.
     if (buttonResult.error) console.error('Afterpay button not drawn:', buttonResult.error);
   }
 
-  // The price follows the page's amount input: the installment text updates, and the button hides
-  // outside Afterpay's limits.
   function handleAmountChange() {
     if (!afterpay) return;
     try {
@@ -230,7 +206,6 @@
     el('debug-status').textContent = text;
   }
 
-  // How long to wait for the Spreedly SDK script before showing an error instead of loading forever.
   const SDK_LOAD_TIMEOUT_MS = 20000;
 
   function loadSDK() {
@@ -255,8 +230,6 @@
     debugStatus('Not ready');
   }
 
-  // Whatever goes wrong while the page starts, it ends on the form or on an error, never stuck on
-  // "Loading SDK...".
   async function init() {
     try {
       el('amount-input').addEventListener('input', handleAmountChange);

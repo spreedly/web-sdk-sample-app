@@ -1633,7 +1633,7 @@ router.get('/afterpay/merchant-config', getAfterpayMerchantConfig);
  * @swagger
  * /api/v1/afterpay/gateway:
  *   get:
- *     description: The Afterpay gateway token the page passes to SpreedlyAfterpay. A gateway token identifies the gateway and authorizes nothing by itself.
+ *     description: The Afterpay gateway token the page passes to SpreedlyAfterpay.
  *     tags: [Offsite Payments]
  *     produces:
  *       - application/json

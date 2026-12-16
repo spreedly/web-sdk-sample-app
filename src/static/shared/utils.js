@@ -394,8 +394,7 @@ async function getTransactionStatus(transactionToken) {
   }
 }
 
-// Capture an approved Afterpay purchase. Resolves with Core's capture response. A declined
-// capture is a 422 that still carries the capture transaction, so it is returned, not thrown.
+// A declined capture is a 422 that still carries the capture transaction, so return it.
 async function captureAfterpayTransaction(transactionToken) {
   try {
     const response = await axios.post(`${API_BASE_URL}/transactions/${transactionToken}/capture`, {});
