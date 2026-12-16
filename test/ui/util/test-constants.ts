@@ -92,7 +92,6 @@ export const SELECTORS = {
   AFTERPAY_BUTTON: '[data-flow="afterpay"]',
   AFTERPAY_STATUS_MESSAGE: '#spreedly-afterpay-status',
   AFTERPAY_SDK_BUTTON: '#spreedly-afterpay-button button[data-spreedly-afterpay-button]',
-  AFTERPAY_MESSAGING: '#spreedly-afterpay-messaging',
   AFTERPAY_PLACEMENT: '#spreedly-afterpay-messaging square-placement',
   AFTERPAY_DEFAULT_MESSAGE: '#spreedly-afterpay-messaging [data-spreedly-afterpay-default-message]',
   AFTERPAY_PAYMENT_SECTION: '#payment-section',
