@@ -1,15 +1,19 @@
 import crypto from 'crypto';
 import { RequestHandler } from 'express';
 import type { BasicAuthConfig } from '../config';
+import { ALL_PPCP_RETURN_PATHS } from '../controllers/ppcp-return';
 
-// Callers that can't log in: Spreedly's offsite callbacks, Apple's domain verification fetch, and
-// the iOS / Android app-link verification fetches. GET /healthz is mounted before this middleware.
+// Callers that can't log in: Spreedly's offsite callbacks, Apple's domain verification fetch, the
+// iOS / Android app-link verification fetches, and a phone browser landing on a PayPal / Venmo
+// return URL. GET /healthz is mounted before this middleware.
 const OPEN_PATHS = new Set([
   '/api/v1/offsite-callback',
   '/.well-known/apple-developer-merchantid-domain-association',
   '/.well-known/apple-developer-merchantid-domain-association.txt',
   '/.well-known/apple-app-site-association',
   '/.well-known/assetlinks.json',
+  // The PayPal / Venmo return pages of the iOS demo apps and the React Native app (ppcp-return.ts).
+  ...ALL_PPCP_RETURN_PATHS,
 ]);
 
 const CHALLENGE =
