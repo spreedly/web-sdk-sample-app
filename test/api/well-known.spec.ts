@@ -3,6 +3,7 @@ import express from 'express';
 import type { Server } from 'http';
 import type { AddressInfo } from 'net';
 import { getAppleAppSiteAssociation } from '../../src/controllers/well-known';
+import { ALL_PPCP_RETURN_PATHS } from '../../src/controllers/ppcp-return';
 
 // Serves the real apple-app-site-association on a random port, so the suite needs no .env.
 
@@ -75,4 +76,17 @@ test('each iOS demo app opens only from its own PayPal paths', async ({
   expect(
     pathsFor('U3MS36UDEL.com.spreedly.example.SpreedlySDKExampleObjectiveC')
   ).toEqual(['/objc/paypal-ppcp-cancel', '/objc/paypal-ppcp-return']);
+});
+
+// A Universal Link path that has no page behind it (and no open path in the staging login) is the
+// "401, then Cannot GET" dead end when iOS keeps the link in the browser. So every PayPal path the
+// AASA hands to an app must be one the server serves, and the other way round.
+test('every PayPal return path in the AASA has a return page, and the other way round', async ({
+  request,
+}) => {
+  const aasaPaths = (await fetchDetails(request))
+    .flatMap(d => d.components.map(c => c['/']))
+    .filter(path => path.includes('paypal-ppcp'))
+    .sort();
+  expect(aasaPaths).toEqual([...ALL_PPCP_RETURN_PATHS].sort());
 });

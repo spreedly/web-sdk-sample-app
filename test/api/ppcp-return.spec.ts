@@ -41,6 +41,37 @@ for (const path of ALL_PPCP_RETURN_PATHS) {
   });
 }
 
+// Spelled out, not read from the shared list, so dropping one of these paths fails here.
+for (const path of ['/rn/paypal-ppcp-return', '/rn/paypal-ppcp-cancel']) {
+  test(`the React Native app's ${path} is served without the staging login`, async ({
+    request,
+  }) => {
+    const response = await request.get(`${baseURL}${path}${QUERY}`);
+    expect(response.status()).toBe(200);
+    expect(response.headers()['content-type']).toContain('text/html');
+  });
+}
+
+test('the React Native app gets its own approved and cancelled pages', async ({
+  request,
+}) => {
+  const approved = await (
+    await request.get(`${baseURL}/rn/paypal-ppcp-return${QUERY}`)
+  ).text();
+  const cancelled = await (
+    await request.get(`${baseURL}/rn/paypal-ppcp-cancel?token=X1`)
+  ).text();
+  expect(approved).toContain('Payment approved');
+  expect(cancelled).toContain('Payment cancelled');
+});
+
+// The open paths are exact matches, so a trailing slash still meets the staging login. The Universal
+// Link and PayPal's return URLs never have one.
+test('a trailing slash is not an open path', async ({ request }) => {
+  const response = await request.get(`${baseURL}/rn/paypal-ppcp-return/`);
+  expect(response.status()).toBe(401);
+});
+
 // Any redirect or link to the app's custom scheme makes iOS ask "Open in app?".
 test('never redirects or links to the app', async ({ request }) => {
   for (const path of ALL_PPCP_RETURN_PATHS) {

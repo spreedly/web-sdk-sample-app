@@ -1,16 +1,26 @@
 import { Request, Response } from 'express';
 
-// GET the PayPal / Venmo return and cancel URLs of the iOS demo apps.
+// GET the PayPal / Venmo return and cancel URLs of the iOS demo apps and the React Native app.
 // These are Universal Links (see the AASA in well-known.ts): normally iOS opens the app and the
 // buyer never sees this page. It only loads when iOS keeps the link in the browser, for example
 // when the phone stored "open in Safari" for this domain. The page then just tells the buyer to go
 // back to the app. It deliberately does not redirect to the app's custom scheme or show a link to
 // it: either one makes iOS ask "Open in app?", and the return must never prompt.
 //
-// Each app has its own paths so iOS never opens the other demo app for a return.
+// Each app has its own paths so iOS never opens the other demo app for a return. Keep this list in
+// step with the AASA in well-known.ts: it also feeds the staging login's open paths, so a path
+// listed here is both served and reachable without the login.
 export const PPCP_RETURN_PATHS = {
-  return: ['/paypal-ppcp-return', '/objc/paypal-ppcp-return'],
-  cancel: ['/paypal-ppcp-cancel', '/objc/paypal-ppcp-cancel'],
+  return: [
+    '/paypal-ppcp-return',
+    '/objc/paypal-ppcp-return',
+    '/rn/paypal-ppcp-return',
+  ],
+  cancel: [
+    '/paypal-ppcp-cancel',
+    '/objc/paypal-ppcp-cancel',
+    '/rn/paypal-ppcp-cancel',
+  ],
 } as const;
 
 export const ALL_PPCP_RETURN_PATHS: string[] = [
@@ -18,10 +28,9 @@ export const ALL_PPCP_RETURN_PATHS: string[] = [
   ...PPCP_RETURN_PATHS.cancel,
 ];
 
+// Exact match, like the staging login's open paths: a trailing slash never gets this far.
 const isCancelPath = (path: string): boolean =>
-  (PPCP_RETURN_PATHS.cancel as readonly string[]).includes(
-    path.replace(/\/$/, '')
-  );
+  (PPCP_RETURN_PATHS.cancel as readonly string[]).includes(path);
 
 // Static text only: nothing from the request is written into the page.
 const renderPage = (cancelled: boolean): string => {
