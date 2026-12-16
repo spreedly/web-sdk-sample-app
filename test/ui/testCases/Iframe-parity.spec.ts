@@ -14,7 +14,7 @@ test.describe('Iframe Parity tests', () => {
         await tokenizePage.clickOnOpenPaymentFormButtonHostedFields(page);
         const placeholderColorBefore = await tokenizePage.getPlaceholderColor(page);
         expect(placeholderColorBefore).toBe(CSS_PROPERTIES.PLACEHOLDER_TEXT_COLOR_BEFORE);
-        tokenizePage.checkTheParityOption(page, 'style-placeholders');
+        await tokenizePage.checkTheParityOption(page, 'style-placeholders');
         await page.waitForTimeout(2000);
         const placeholderColorAfter = await tokenizePage.getPlaceholderColor(page);
         expect(placeholderColorAfter).toBe(CSS_PROPERTIES.PLACEHOLDER_TEXT_COLOR_AFTER);
@@ -27,11 +27,11 @@ test.describe('Iframe Parity tests', () => {
         await tokenizePage.clickOnOpenPaymentFormButtonHostedFields(page);
         await helperFunctions.fillHostedFieldsForm(page, TEST_DATA.CARD_NUMBER, {});
         await tokenizePage.selectNumberFormatOption(page, 'prettyFormat');
-        expect(await helperFunctions.getHostedFieldsCardNumberField(page)).toHaveValue(TEST_DATA.CARD_NUMBER_FORMATTED);
+        await expect(await helperFunctions.getHostedFieldsCardNumberField(page)).toHaveValue(TEST_DATA.CARD_NUMBER_FORMATTED);
         await tokenizePage.selectNumberFormatOption(page, 'plainFormat');
-        expect(await helperFunctions.getHostedFieldsCardNumberField(page)).toHaveValue(TEST_DATA.CARD_NUMBER);
+        await expect(await helperFunctions.getHostedFieldsCardNumberField(page)).toHaveValue(TEST_DATA.CARD_NUMBER);
         await tokenizePage.selectNumberFormatOption(page, 'maskedFormat');
-        expect(await helperFunctions.getHostedFieldsCardNumberField(page)).toHaveValue(TEST_DATA.NUMBER_FORMAT_MASKED);
+        await expect(await helperFunctions.getHostedFieldsCardNumberField(page)).toHaveValue(TEST_DATA.NUMBER_FORMAT_MASKED);
     })
 
     test('should verify input mode for number field and cvv field', async ({ page }) => {
@@ -80,11 +80,11 @@ test.describe('Iframe Parity tests', () => {
         await tokenizePage.checkTheParityOption(page, 'required');
         await page.waitForTimeout(1000);
         await tokenizePage.checkTheParityOption(page, 'required');
-        expect(await helperFunctions.getHostedFieldsCvvField(page)).toHaveAttribute('required','');
-        expect(await helperFunctions.getHostedFieldsCardNumberField(page)).toHaveAttribute('required','');
+        await expect(await helperFunctions.getHostedFieldsCvvField(page)).toHaveAttribute('required','');
+        await expect(await helperFunctions.getHostedFieldsCardNumberField(page)).toHaveAttribute('required','');
         await tokenizePage.checkTheParityOption(page, 'required');
-        expect(await helperFunctions.getHostedFieldsCvvField(page)).not.toHaveAttribute('required','');
-        expect(await helperFunctions.getHostedFieldsCardNumberField(page)).not.toHaveAttribute('required','');    
+        await expect(await helperFunctions.getHostedFieldsCvvField(page)).not.toHaveAttribute('required','');
+        await expect(await helperFunctions.getHostedFieldsCardNumberField(page)).not.toHaveAttribute('required','');    
     })
 
     test('should verify eligible for card updater option', async ({ page }) => {
@@ -147,7 +147,7 @@ test.describe('Iframe Parity tests', () => {
         await tokenizePage.clickOnOpenPaymentFormButtonHostedFields(page);
         await helperFunctions.fillHostedFieldsForm(page, TEST_DATA.CARD_NUMBER, {});
         await tokenizePage.checkTheParityOption(page, 'mask-visible');
-        expect(await helperFunctions.getHostedFieldsCardNumberField(page)).toHaveValue(TEST_DATA.NUMBER_FORMAT_MASKED);
+        await expect(await helperFunctions.getHostedFieldsCardNumberField(page)).toHaveValue(TEST_DATA.NUMBER_FORMAT_MASKED);
     })
 
     test('should verify isloaded option', async ({ page }) => {
@@ -156,8 +156,8 @@ test.describe('Iframe Parity tests', () => {
         await waitForAuthParams(page);
         await tokenizePage.clickOnOpenPaymentFormButtonHostedFields(page);
         await tokenizePage.clickOnParityOption(page, 'is-loaded');
-        expect(page.locator(SELECTORS.PARITY_OPTION_IS_LOADED_RESULT)).toBeVisible();
-        expect(page.locator(SELECTORS.PARITY_OPTION_IS_LOADED_RESULT)).toHaveText('isLoaded() → true');
+        await expect(page.locator(SELECTORS.PARITY_OPTION_IS_LOADED_RESULT)).toBeVisible();
+        await expect(page.locator(SELECTORS.PARITY_OPTION_IS_LOADED_RESULT)).toHaveText('isLoaded() → true');
     })
 
 
