@@ -454,17 +454,9 @@ export const createStripeAPMPurchase = async (req: Request, res: Response): Prom
   }
 };
 
-// EBANX offsite purchase. The page sends { gateway, transaction: { ... } }; only the fields
-// below reach Spreedly.
+// Offsite purchase for EBANX and Afterpay. The page sends { gateway, transaction: { ... } }; only
+// the fields below reach Spreedly.
 export const createPurchase = async (req: Request, res: Response): Promise<void> => {
-  const gateway_key = getGatewayKey(req.body.gateway || 'spreedly');
-  if (!gateway_key) {
-    res.status(503).json({
-      error: `Gateway token for "${req.body.gateway || 'spreedly'}" is not configured on the server.`,
-    });
-    return;
-  }
-
   const { payment_method_token, amount, currency_code, redirect_url } = req.body.transaction || {};
 
   const redirect = checkRedirectUrl(redirect_url, OFFSITE_RETURN_PAGE);
@@ -473,7 +465,15 @@ export const createPurchase = async (req: Request, res: Response): Promise<void>
     return;
   }
 
-  const body = {
+  const gateway_key = getGatewayKey(req.body.gateway || 'spreedly');
+  if (!gateway_key) {
+    res.status(503).json({
+      error: `Gateway token for "${req.body.gateway || 'spreedly'}" is not configured on the server.`,
+    });
+    return;
+  }
+
+  const body: { transaction: Record<string, unknown> } = {
     transaction: {
       payment_method_token,
       amount,
@@ -482,6 +482,12 @@ export const createPurchase = async (req: Request, res: Response): Promise<void>
       callback_url: serverCallbackUrl(),
     },
   };
+
+  // Afterpay's in-app checkout sends its result to this origin. Only https origins are passed on.
+  const popupOriginUrl = req.body.transaction?.gateway_specific_fields?.afterpay?.popup_origin_url;
+  if (typeof popupOriginUrl === 'string' && popupOriginUrl.startsWith('https://')) {
+    body.transaction.gateway_specific_fields = { afterpay: { popup_origin_url: popupOriginUrl } };
+  }
 
   try {
     const response = await core.post(`/v1/gateways/${gateway_key}/purchase.json`, body);

@@ -119,12 +119,25 @@ test.describe('Offsite routes refuse a redirect_url off this app', () => {
       '/api/v1/create-purchase',
       { gateway: 'ebanx', transaction: { payment_method_token: 'abc', amount: 100, redirect_url: ATTACKER_URL } },
     ],
+    [
+      '/api/v1/create-purchase',
+      {
+        gateway: 'afterpay',
+        transaction: {
+          payment_method_token: 'abc',
+          amount: 100,
+          redirect_url: ATTACKER_URL,
+          gateway_specific_fields: { afterpay: { popup_origin_url: 'https://app.example' } },
+        },
+      },
+    ],
     ['/api/v1/ppcp/spreedly/orders', { amount: '10.00', redirect_url: ATTACKER_URL }],
     ['/api/v1/ppcp/spreedly/vault/setup', { redirect_url: ATTACKER_URL }],
   ];
 
   for (const [path, body] of cases) {
-    test(`POST ${path}`, async ({ request }) => {
+    const gateway = (body as { gateway?: string }).gateway;
+    test(`POST ${path}${gateway ? ` (${gateway})` : ''}`, async ({ request }) => {
       const response = await request.post(path, { data: body });
       expect(response.status()).toBe(400);
     });
