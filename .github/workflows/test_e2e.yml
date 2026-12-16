@@ -82,6 +82,8 @@ jobs:
         PUBLIC_APP_ORIGIN: ${{ steps.target.outputs.origin }}
         E2E_BASIC_AUTH_USER: ${{ steps.target.outputs.target == 'staging' && secrets.E2E_BASIC_AUTH_USER || '' }}
         E2E_BASIC_AUTH_PASSWORD: ${{ steps.target.outputs.target == 'staging' && secrets.E2E_BASIC_AUTH_PASSWORD || '' }}
+        # Production keeps its normal rate limits; this cookie gives the run its own higher ones.
+        E2E_RATE_LIMIT_TOKEN: ${{ steps.target.outputs.target == 'production' && secrets.E2E_RATE_LIMIT_TOKEN || '' }}
         PAYPAL_USER_ID: ${{ secrets.PAYPAL_USER_ID }}
         PAYPAL_USER_PASSWORD: ${{ secrets.PAYPAL_USER_PASSWORD }}
         VENMO_USER_ID: ${{ secrets.VENMO_USER_ID }}
