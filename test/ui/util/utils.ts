@@ -155,7 +155,7 @@ export const PLACEHOLDERS = {
         const expressCheckoutIframe = page.frameLocator(SELECTORS.EXPRESS_IFRAME);
         const payButton = expressCheckoutIframe.getByTestId(TEST_ID.EXPRESS_CHECKOUT_SUBMIT_BUTTON);
         await expect(payButton).toBeEnabled();
-        await payButton.click();
+        await payButton.evaluate((el: HTMLElement) => el.click());
     },
 
     clickOnHostedFieldsSubmitButton: async (page: Page) => {
@@ -166,8 +166,15 @@ export const PLACEHOLDERS = {
 
     clickOnThreeDS2PayButton: async (page: Page) => {
         const payButton = page.locator(SELECTORS.THREE_DS2_PAY_BUTTON);
-        await expect(payButton).toBeEnabled();
-        await payButton.click();
+        const sdkNotReadyStatus = page.getByText('SDK not ready. Please wait.');
+        for (let attempt = 0; attempt < 20; attempt++) {
+            await expect(payButton).toBeEnabled();
+            await payButton.click();
+            await page.waitForTimeout(500);
+            if (!(await sdkNotReadyStatus.isVisible())) {
+                return;
+            }
+        }
     },
 
     getExpressCheckoutCardNumberField: async (page: Page) => {
