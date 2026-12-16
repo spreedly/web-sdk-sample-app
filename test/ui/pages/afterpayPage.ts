@@ -5,7 +5,7 @@ import { landingPage } from "./landingPage";
 // Page object for the Afterpay flow (afterpay/index.html) and its return page
 // (offsite-payments/handle_redirect.html).
 export const afterpayPage = {
-  // Landing page card -> Afterpay page, ready to submit.
+  // Landing page card -> Afterpay page.
   open: async (page: Page, baseUrl: string) => {
     await page.goto(baseUrl);
     await landingPage.clickOnAfterpayButton(page);
@@ -17,9 +17,13 @@ export const afterpayPage = {
     await page.goto(`/afterpay/index.html${query}`);
   },
 
-  getJsonPreview: (page: Page) => page.locator(SELECTORS.AFTERPAY_JSON_PREVIEW),
-
   getStatusMessage: (page: Page) => page.locator(SELECTORS.AFTERPAY_STATUS_MESSAGE),
+
+  getSdkButton: (page: Page) => page.locator(SELECTORS.AFTERPAY_SDK_BUTTON),
+
+  getPlacement: (page: Page) => page.locator(SELECTORS.AFTERPAY_PLACEMENT),
+
+  getDefaultMessage: (page: Page) => page.locator(SELECTORS.AFTERPAY_DEFAULT_MESSAGE),
 
   fillCustomer: async (page: Page, fullName: string, email: string) => {
     await page.locator(SELECTORS.AFTERPAY_FULL_NAME_INPUT).fill(fullName);
@@ -30,19 +34,47 @@ export const afterpayPage = {
     await page.locator(SELECTORS.AFTERPAY_AMOUNT_INPUT).fill(amount);
   },
 
-  waitUntilReady: async (page: Page) => {
-    await expect(page.locator(SELECTORS.HOSTED_SUBMIT_BUTTON)).toBeEnabled({ timeout: 20000 });
+  // The page shows the form once the SDK has loaded, or its error state when the SDK has no
+  // SpreedlyAfterpay. Resolves whether SpreedlyAfterpay is there, so a test can skip itself.
+  waitUntilReady: async (page: Page): Promise<boolean> => {
+    await expect(
+      page.locator(`${SELECTORS.AFTERPAY_PAYMENT_SECTION}, #error-state`).locator('visible=true')
+    ).toHaveCount(1, { timeout: 20000 });
+    return page.evaluate(() => typeof (window as unknown as { SpreedlyAfterpay?: unknown }).SpreedlyAfterpay === 'function');
   },
 
   clickPay: async (page: Page) => {
-    const submitButton = page.locator(SELECTORS.HOSTED_SUBMIT_BUTTON);
-    await submitButton.scrollIntoViewIfNeeded();
-    await submitButton.click();
+    const button = page.locator(SELECTORS.AFTERPAY_SDK_BUTTON);
+    await expect(button).toBeVisible({ timeout: 20000 });
+    await button.scrollIntoViewIfNeeded();
+    await button.click();
   },
 
   // Match on the hostname: the sample app's own path also contains "afterpay".
   waitForAfterpayCheckout: async (page: Page, timeout: number = 30000) => {
     await page.waitForURL(url => /afterpay\.com/i.test(url.hostname), { timeout });
+  },
+
+  // Replace the backend's Afterpay config (what getAfterpayConfig reads). Call before the page
+  // loads. A non-200 status makes getAfterpayConfig reject, so the SDK shows its fallback.
+  mockMerchantConfig: async (page: Page, status: number, body: object) => {
+    await page.route('**/api/v1/afterpay/merchant-config', route =>
+      route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
+    );
+  },
+
+  // Stand in for Afterpay's messaging script: define <square-placement> and record the URL.
+  stubMessagingScript: async (page: Page) => {
+    const requested: string[] = [];
+    await page.route('https://js*.squarecdn.com/**', route => {
+      requested.push(route.request().url());
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/javascript',
+        body: "customElements.get('square-placement') || customElements.define('square-placement', class extends HTMLElement {});",
+      });
+    });
+    return requested;
   },
 
   // Replace the backend purchase call, so a test can drive the page's handling of any

@@ -5,6 +5,7 @@ import { recordsCreatedTransaction, requireOwnedTransaction } from './transactio
 import { createSessionHandler, requireVisitorSession } from './visitorSession';
 import { publicTransactionResponses } from './publicTransaction';
 import { getAuthParams } from './controllers/auth';
+import { getAfterpayGatewayToken, getAfterpayMerchantConfig } from './controllers/afterpay-config';
 import { 
   retainPaymentMethod, 
   createPurchaseTransaction, 
@@ -1609,5 +1610,39 @@ router.get('/cash-app-pay/config', getCashAppPayConfig);
  *         description: The server has no Afterpay gateway configured ({"error":"not_configured"})
  */
 router.post('/cash-app-pay-purchase', purchaseRateLimit, createCashAppPayPurchase);
+
+/**
+ * @swagger
+ * /api/v1/afterpay/merchant-config:
+ *   get:
+ *     description: Your Afterpay settings for SpreedlyAfterpay's getAfterpayConfig. Calls Afterpay's GET /v2/configuration with AFTERPAY_MERCHANT_ID and AFTERPAY_SECRET_KEY (cached for a day) and returns only public values.
+ *     tags: [Offsite Payments]
+ *     produces:
+ *       - application/json
+ *     responses:
+ *       200:
+ *         description: '{"environment": "sandbox"|"production", "mpid", "currency", "minAmount"?, "maxAmount"?, "placementIds"?}'
+ *       502:
+ *         description: Afterpay's API failed or returned no publicId or currency
+ *       503:
+ *         description: The Afterpay API credentials are not configured
+ */
+router.get('/afterpay/merchant-config', getAfterpayMerchantConfig);
+
+/**
+ * @swagger
+ * /api/v1/afterpay/gateway:
+ *   get:
+ *     description: The Afterpay gateway token the page passes to SpreedlyAfterpay. A gateway token identifies the gateway and authorizes nothing by itself.
+ *     tags: [Offsite Payments]
+ *     produces:
+ *       - application/json
+ *     responses:
+ *       200:
+ *         description: '{"gatewayToken": string}'
+ *       404:
+ *         description: The Afterpay gateway is not configured on the server
+ */
+router.get('/afterpay/gateway', getAfterpayGatewayToken);
 
 export default router;

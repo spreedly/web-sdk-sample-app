@@ -41,6 +41,23 @@
       color: var(--color-gray-600);
     }
 
+    /* Button type and color pickers: a chevron with room on the right, like the text inputs. */
+    #spreedly-afterpay-card select.form-input {
+      appearance: none;
+      -webkit-appearance: none;
+      padding-right: 2.75rem;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%236b7280' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7.5l5 5 5-5'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 1rem center;
+      background-size: 1rem;
+      cursor: pointer;
+    }
+
+    #spreedly-afterpay-card select.form-input:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+
     .section-title {
       font-size: 1rem;
       font-weight: 600;
@@ -48,45 +65,6 @@
       margin-bottom: 1rem;
     }
 
-    .json-preview {
-      background: var(--color-gray-900);
-      border-radius: 8px;
-      padding: 1rem;
-      margin-bottom: 1.5rem;
-      overflow-x: auto;
-    }
-
-    .json-preview pre {
-      margin: 0;
-      color: #e2e8f0;
-      font-family: var(--font-mono);
-      font-size: 0.8125rem;
-      line-height: 1.6;
-      white-space: pre-wrap;
-      word-wrap: break-word;
-    }
-
-    .afterpay-btn {
-      width: 100%;
-      padding: 1rem 1.5rem;
-      border-radius: 8px;
-      font-size: 1rem;
-      font-weight: 600;
-      cursor: pointer;
-      border: none;
-      background: #b2fce4;
-      color: #000;
-    }
-
-    .afterpay-btn:hover {
-      opacity: 0.9;
-    }
-
-    .afterpay-btn:disabled {
-      background: var(--color-gray-300);
-      color: var(--color-gray-600);
-      cursor: not-allowed;
-    }
   </style>
 </head>
 <body>
@@ -117,7 +95,7 @@
 
             <h1 class="mb-2">Afterpay</h1>
             <p class="mb-6" style="color: var(--color-gray-500);">
-              Buy now, pay later. The SDK creates an Afterpay payment method, then the customer is redirected to Afterpay to approve.
+              Buy now, pay later. <code>SpreedlyAfterpay</code> draws the Afterpay button and On-Site Messaging; a click creates the Afterpay payment method and sends the customer to Afterpay to approve.
             </p>
 
             <!-- Loading State -->
@@ -157,20 +135,37 @@
                 </div>
               </div>
 
-              <!-- Payload preview + submit -->
-              <div class="card">
-                <div class="section-title">setupOffsitePayment() config</div>
-
-                <div class="json-preview">
-                  <pre id="json-preview-content"></pre>
+              <!-- Afterpay button + messaging owned by the SDK (SpreedlyAfterpay) -->
+              <div class="card" id="spreedly-afterpay-card" style="margin-bottom: 1.5rem;">
+                <div class="section-title">Afterpay button and messaging</div>
+                <p style="font-size: 0.875rem; color: var(--color-gray-600); line-height: 1.6; margin-bottom: 1rem;">
+                  Afterpay's message shows your customer how this order can be split into interest-free
+                  payments. Click the Afterpay button to pay.
+                </p>
+                <div style="display: flex; gap: 0.75rem; margin-bottom: 1rem;">
+                  <div class="form-group" style="flex: 1; margin-bottom: 0;">
+                    <label class="form-label" for="spreedly-afterpay-button-type">Button type</label>
+                    <select id="spreedly-afterpay-button-type" class="form-input">
+                      <option value="checkout" selected>Checkout with</option>
+                      <option value="continue">Continue with</option>
+                      <option value="pay">Pay with</option>
+                      <option value="buy">Buy with</option>
+                    </select>
+                  </div>
+                  <div class="form-group" style="flex: 1; margin-bottom: 0;">
+                    <label class="form-label" for="spreedly-afterpay-button-color">Button color</label>
+                    <select id="spreedly-afterpay-button-color" class="form-input">
+                      <option value="black" selected>Black</option>
+                      <option value="green">Green</option>
+                    </select>
+                  </div>
                 </div>
-
-                <button type="button" id="submit-btn" class="afterpay-btn" disabled>
-                  Pay with Afterpay
-                </button>
-
-                <div id="status-message" class="status-message"></div>
+                <div id="spreedly-afterpay-messaging" style="min-height: 2rem; margin-bottom: 0.25rem;"></div>
+                <div id="spreedly-afterpay-messaging-source" style="font-size: 0.8125rem; color: var(--color-gray-500); margin-bottom: 1rem;"></div>
+                <div id="spreedly-afterpay-button" style="margin-bottom: 1rem;"></div>
+                <div id="spreedly-afterpay-status" class="status-message"></div>
               </div>
+
             </div>
 
             <!-- Error State -->
@@ -192,11 +187,15 @@
                 </svg>
                 About this flow
               </div>
+              <p style="font-size: 0.875rem; color: var(--color-gray-600); line-height: 1.6; margin-bottom: 0.75rem;">
+                The Spreedly SDK adds the Afterpay checkout button and Afterpay's installment messaging
+                ("or 4 interest-free payments of…") to your page, so you don't build either yourself.
+                Your customer approves the payment on Afterpay's checkout and comes back to your site.
+              </p>
               <p style="font-size: 0.875rem; color: var(--color-gray-600); line-height: 1.6;">
-                Afterpay uses the same SDK methods as other offsite payments
-                (<code>setupOffsitePayment()</code> and <code>submitOffsitePayment()</code>).
-                It has its own page because it runs on Spreedly's Afterpay gateway.
-                No Afterpay JavaScript is loaded on this page. This demo uses US and USD only.
+                Your backend provides two things: your Afterpay settings (merchant identifier, currency and
+                order limits), which it reads from Afterpay with your Afterpay credentials, and the purchase
+                when the customer clicks the button. Your Afterpay credentials stay on your server.
               </p>
             </div>
 
@@ -208,13 +207,13 @@
                 Flow Steps
               </div>
               <ol style="font-size: 0.875rem; color: var(--color-gray-600); padding-left: 1.25rem; line-height: 1.8;">
-                <li>Load the SDK and fetch auth params</li>
-                <li>Call <code>setupOffsitePayment()</code> with <code>afterpay</code></li>
-                <li>Call <code>submitOffsitePayment()</code></li>
-                <li>Receive the payment method token</li>
-                <li>Create the purchase on the backend</li>
-                <li>Redirect to Afterpay's <code>checkout_url</code></li>
-                <li>Approve on Afterpay and return</li>
+                <li>Your page loads the Spreedly SDK with your Afterpay gateway and the order amount</li>
+                <li>The SDK asks your backend for your Afterpay settings</li>
+                <li>The SDK shows Afterpay's messaging and the Afterpay button (the button is hidden when the amount is outside your Afterpay limits)</li>
+                <li>Your customer clicks the Afterpay button</li>
+                <li>The SDK creates the Afterpay payment method and your backend creates the purchase</li>
+                <li>The SDK sends your customer to Afterpay to approve the payment</li>
+                <li>Your customer returns to your site, where you show the result and capture the payment</li>
               </ol>
             </div>
 
@@ -246,6 +245,6 @@
 
   <!-- Scripts -->
   <script src="../shared/utils.js"></script>
-  <script src="./afterpay.js"></script>
+  <script src="./afterpay-spreedly.js"></script>
 </body>
 </html>
