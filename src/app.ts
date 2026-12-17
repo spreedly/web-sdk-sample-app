@@ -9,10 +9,20 @@ import config from './config';
 import routes from './routes';
 import { swaggerSpec, swaggerUiExpress } from './swagger';
 import { serveApplePayDomainAssociation } from './controllers/apple-pay';
+import {
+  getAppleAppSiteAssociation,
+  getAssetLinks,
+} from './controllers/well-known';
+import {
+  ALL_PPCP_RETURN_PATHS,
+  servePPCPReturnPage,
+} from './controllers/ppcp-return';
 import { corsMiddleware } from './middlewares/corsMiddleware';
 import { httpsMiddleware } from './middlewares/httpsMiddleware';
 import { createEdgeGuard } from './middlewares/edgeGuardMiddleware';
 import { createBasicAuth } from './middlewares/basicAuthMiddleware';
+import { createVisitorSession } from './visitorSession';
+import { siteRateLimit } from './rateLimits';
 
 // utils.js ships with the production SDK origin. This rewrites that one line from
 // SDK_BASE_URL so each Heroku app can serve a different host without a code change.
@@ -75,6 +85,9 @@ app.use(corsMiddleware);
 // TODO: Uncomment this when we have a valid CSP policy
 // app.use(cspMiddleware);
 app.use(useragent());
+
+app.use(siteRateLimit);
+app.use(createVisitorSession(config.visitorSessionSecret));
 app.use('/api/v1/docs', swaggerUiExpress.serve, swaggerUiExpress.setup(swaggerSpec));
 
 // Apple Pay domain verification. A route, so dotfiles stay off for the static mount below.
@@ -86,6 +99,15 @@ app.get(
   ],
   serveApplePayDomainAssociation
 );
+
+// Mobile app-link verification files. Routed for the same reason, and the AASA file has
+// no extension, so static would not send application/json.
+app.get('/.well-known/apple-app-site-association', getAppleAppSiteAssociation);
+app.get('/.well-known/assetlinks.json', getAssetLinks);
+// What the browser shows if it loads an iOS demo app's (or the React Native app's) PayPal / Venmo
+// return URL instead of opening the app. Text only: no redirect to the app's custom scheme, which
+// would prompt.
+app.get(ALL_PPCP_RETURN_PATHS, servePPCPReturnPage);
 
 app.get('/shared/utils.js', serveSharedUtils);
 
@@ -106,6 +128,7 @@ app.get([...AXIOS_FILES.keys()], (req, res) => {
   }
   res.type(file.type).send(file.body);
 });
+
 app.use('/', express.static(path.join(__dirname, 'static')));
 
 // Every JSON body this app accepts is small. The largest is a Paze securedPayload.

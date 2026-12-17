@@ -13,6 +13,31 @@ const resolveHttpCredentials = () => {
 };
 const httpCredentials = resolveHttpCredentials();
 
+// The deployed app gives callers with this cookie their own, higher rate limits.
+const resolveStorageState = () => {
+  const token = process.env.E2E_RATE_LIMIT_TOKEN;
+  if (!token) return undefined;
+  if (!process.env.PUBLIC_APP_ORIGIN) {
+    throw new Error('E2E_RATE_LIMIT_TOKEN needs PUBLIC_APP_ORIGIN');
+  }
+  const url = new URL(process.env.PUBLIC_APP_ORIGIN);
+  return {
+    cookies: [
+      {
+        name: 'e2e_rate_limit',
+        value: token,
+        domain: url.hostname,
+        path: '/',
+        expires: -1,
+        httpOnly: true,
+        secure: url.protocol === 'https:',
+        sameSite: 'Lax',
+      },
+    ],
+    origins: [],
+  };
+};
+
 // This is a sample config for what users might be running locally
 const config = {
   testDir: './test',
@@ -21,7 +46,8 @@ const config = {
   use: {
     baseURL: process.env.PUBLIC_APP_ORIGIN,
     httpCredentials,
-    trace: 'on-first-retry',
+    storageState: resolveStorageState(),
+    trace: process.env.E2E_RATE_LIMIT_TOKEN ? 'off' : 'on-first-retry',
   },
 
   timeout: 90 * 1000,

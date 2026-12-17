@@ -72,6 +72,10 @@ The older `setupACHPayment` / `submitACHPayment` methods (added in 1.3.1) are de
 
 With a digital wallet, the shopper picks a card saved with the wallet provider, in the provider's own button, sheet or popup. The card number never reaches your page or the SDK in readable form: the wallet returns the card encrypted, or as a reference that only Spreedly can use, and the SDK does not keep it. If you ask the wallet for the shopper's contact details, such as their email or addresses, the SDK passes them to your page, and some can be sent to Spreedly with the payment method.
 
+### Cash App Pay
+
+Cash App Pay works differently: there is no card. When the shopper approves the payment in Cash App, Block's Pay Kit gives your page the shopper's cashtag, their Cash App customer ID and a payment grant. When your page calls `tokenize()`, the SDK stores a `cash_app_pay` payment method at Spreedly with the shopper's email. The grant is not part of that request: the SDK returns it to your page with the token, and your server sends it with the purchase.
+
 ### Technical Data
 
 The SDK processes minimal technical data for authentication:
@@ -257,6 +261,10 @@ The SDK sends card and bank account data **only** to Spreedly (`core.spreedly.co
 ### Digital Wallet Providers
 
 When you offer a digital wallet, the wallet provider is part of the flow and receives the payment details it needs to show the shopper their wallet. Each provider's own privacy policy covers how it handles that data.
+
+### Block (Cash App Pay)
+
+If you offer Cash App Pay, the shopper approves the payment with Block, Inc., which runs Cash App and Pay Kit. Block's own privacy policy covers how it handles that data: [Cash App Privacy Notice](https://cash.app/legal/us/en-us/privacy).
 
 ### No Sale of Personal Information
 

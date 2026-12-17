@@ -29,6 +29,37 @@ Do not reintroduce `POST /api/v1/payment_methods` as a forwarder to
   metadata, and `retainPaymentMethod` sends the secret as `owner_secret`. The route reads the
   payment method from Core and answers 403 unless the hash matches. A new flow that retains must
   add the metadata, or its retains fail.
+- **Visitor session** (`src/visitorSession.ts`): every request without one gets a random
+  visitor id in a signed `__Host-sample_visitor` cookie (HttpOnly, Secure, SameSite=Lax, 12 h),
+  so a page load sets it and the page's same-origin API calls carry it. Clients without cookies
+  (the mobile examples) call `POST /api/v1/session` and send the value as `X-Visitor-Session`.
+  Signed with `VISITOR_SESSION_SECRET` (32+ chars; config throws on Heroku without it, random
+  per process locally). `GET /auth/params` answers 401 unless the request brought a valid session.
+- **Transactions are scoped to their visitor** (`src/transactionOwners.ts`, in memory,
+  1 h, capped). Routes that create a transaction use `...createsTransaction` in `src/routes.ts`
+  (records `transaction.token` from the response) or call `recordOwnedTransaction` themselves.
+  Routes that take a transaction token use `requireOwnedTransaction()`: someone else's or a guessed
+  token is a 404 and never reaches Core. PayPal order ids and saved PayPal wallets are per visitor
+  too. A new route that creates or reads a transaction must do the same.
+- **Transactions leave the app through an allowlist** (`src/publicTransaction.ts`, applied to
+  every `/api/v1` response with a `transaction` key, including Core error bodies). Pages get the
+  token, state, message, amount, `checkout_url`, the SDK's 3DS `TransactionStatus` fields (pages
+  pass the `/complete` result to `event.finalize()`, which needs the challenge/fingerprint forms),
+  a display-only payment method (masked bank numbers, billing details) and Stripe's
+  `client_secret`; never the gateway token, IP, callback/redirect URLs, gateway ids, fingerprint,
+  shipping details or metadata. A page that needs another field must add it there. Server code reads
+  Core's full body before responding.
+- **Rate limits** (`src/rateLimits.ts`), per IP, bare 429: every request from the visitor session
+  middleware on, pages and static files included (`RATE_LIMIT_SITE_PER_MIN`, 1000), every `/api/v1` route
+  (`RATE_LIMIT_DEFAULT_PER_MIN`, 60), routes that create a transaction or a session
+  (`RATE_LIMIT_PURCHASE_PER_MIN`, 10, one shared count), `/auth/params` per IP and per visitor
+  (`RATE_LIMIT_AUTH_PER_MIN`, 10), and over an hour per IP (`RATE_LIMIT_AUTH_PER_HOUR`, 60) and
+  for all callers together (`AUTH_PARAMS_MAX_PER_HOUR`, 1000). Counts are in memory per dyno, so
+  N dynos allow N times each limit. Staging raises them for the CI e2e run (one runner IP).
+  On production, requests with the `e2e_rate_limit` cookie equal to `E2E_RATE_LIMIT_TOKEN` (same value
+  as the GitHub secret) share one e2e bucket per limit, at the staging values, apart from real visitors. Auth
+  params issuance is logged once a minute as counts (`auth_params_issued`), warning above
+  `AUTH_PARAMS_WARN_PER_MIN` (100).
 - JSON and form bodies are capped at 32 KB.
 - Never log an error object or a request body: body-parser errors carry the raw body, axios
   errors carry the Authorization header.
@@ -84,7 +115,8 @@ Do not reintroduce `POST /api/v1/payment_methods` as a forwarder to
 - **Env vars: config reads ONLY the `_NEW`-suffixed names** (`PRIVATE_KEY_NEW`,
   `CERTIFICATE_TOKEN_NEW`, `SPREEDLY_ENVIRONMENT_KEY_NEW`, `SPREEDLY_ACCESS_SECRET_NEW`,
   `SPREEDLY_GATEWAY_TOKEN_NEW`, `SPREEDLY_SCA_PROVIDER_KEY_NEW`,
-  `{STRIPE,PAYPAL,EBANX,BRAINTREE}_GATEWAY_TOKEN_NEW`, plus `PORT`/`SPREEDLY_URL`).
+  `{STRIPE,PAYPAL,EBANX,BRAINTREE,AFTERPAY}_GATEWAY_TOKEN_NEW`, `CASH_APP_CLIENT_ID_NEW` /
+ `CASH_APP_MERCHANT_ID_NEW` (served by `GET /api/v1/cash-app-pay/config`), plus `PORT`/`SPREEDLY_URL`).
   Unsuffixed legacy vars in `.env` are dead. README's setup section doesn't mention
   `.env` at all — the server won't work without it.
 - **Exception: the Paze vars are unsuffixed.** Web checkout: `PAZE_CERTIFICATE_TOKEN`,
@@ -102,6 +134,18 @@ Do not reintroduce `POST /api/v1/payment_methods` as a forwarder to
   Apple; defaults to the `PUBLIC_APP_ORIGIN` hostname), `APPLE_PAY_ENVIRONMENT` (default `sandbox`; set `production` for Apple's production
   validation host). `GET /api/v1/apple-pay/config` returns the merchant ID and that environment;
   the demo turns on Apple's sandbox mode only when it's `sandbox`.
+- **The mobile app-link files come from the iOS, Android and React Native SDK teams.**
+  `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json`
+  (`src/controllers/well-known.ts`) let the SDK demo apps open from the PayPal return link. The
+  React Native example app has its own entry under `/rn/`, so no path is claimed by two apps. Don't
+  edit them without telling those teams: a wrong app ID or path silently stops the app opening.
+  Both stay outside the staging login (`OPEN_PATHS` in `basicAuthMiddleware.ts`).
+- **iOS PayPal / Venmo return pages** (`src/controllers/ppcp-return.ts`): the Swift demo returns on
+  `/paypal-ppcp-return` / `-cancel`, the Objective-C demo on `/objc/paypal-ppcp-return` / `-cancel`
+  (separate AASA entries, so iOS never opens the other app), and the React Native example app on
+  `/rn/paypal-ppcp-return` / `-cancel`. They are Universal Links; the page only
+  shows if iOS keeps the link in the browser. It is text only: never redirect or link to the app's
+  custom scheme, which makes iOS ask "Open in app?". Outside the staging login.
 
 ## Flows (landing page `src/static/index.html`; `?sdk=hosted-fields|express-checkout` threads through URLs)
 
@@ -115,6 +159,7 @@ Do not reintroduce `POST /api/v1/payment_methods` as a forwarder to
 | `purchase-with-3ds-gateway-specific/` | 3DS **gateway-specific** with full callback set incl. `onTriggerCompletion` → `transactions/:t/complete` → `event.finalize()` | HF + EC | `create-purchase-with-3ds-gateway-specific`, `complete` |
 | `ach-payments/` | ACH bank-account tokenize + $10 purchase. HF: two secure fields + merchant name/type inputs (`ach-payments.js`); EC: the prebuilt form in one iframe (`ach-form.js`) | HF `SpreedlyACHFields`; EC `SpreedlyACHForm` | `ach-purchase` |
 | `apple-pay/` | Apple Pay on the web. The landing card opens `apple-pay/index.html`, a product page (three products at $0.50 to $1.50, at most 5 of each, from `apple-pay/products.js`); Proceed opens `apple-pay/checkout.html?cart=prod_1:2,...`, which prices the cart from `products.js` (never an amount in the URL), draws Apple's button and runs the sheet (`SpreedlyApplePay` / `expressCheckout({ applePay })`), with a settings panel and an event log. Purchases go to `POST /api/v1/apple-pay/purchase`, which refuses more than 1500 cents; the page also rejects a subtotal over $15.00. The SDK loads via `getSDKScriptUrl()` like the other pages. The test card number field (`testCardNumber`, prefilled with `4111111111111111`) marks the payment method as a test one (Spreedly's `test_card_number`). Staging needs it: its Spreedly environment isn't activated, so without it Spreedly refuses the payment with `errors.account_inactive`, even for Apple's sandbox test cards. Both pages set `data-banner-label`/`data-banner-text` on `<body>` for a demo banner. With `?sdk=express-checkout` the form opens embedded or in Express Checkout's pop-up (dialog mode); the page closes the pop-up after Apple Pay | HF + EC | `apple-pay/validate`, `apple-pay/config`, `apple-pay/purchase`, `auth/params` |
+| `cash-app-pay/` | Cash App Pay in two pages like Apple Pay: `index.html` is a product page (`products.js`, three products, up to 5 of each) and Proceed opens `checkout.html?cart=prod_1:2,...`, which prices the cart from `products.js` (never an amount in the URL), calls `beginCheckout()` once with that fixed total (Pay Kit rejects an amount change after the shopper starts, `UPDATE_REJECTED`, so there is no in-place update; changing the reference ID rebuilds the request; no valid cart shows an empty-cart state and never starts Pay Kit). Checkout: Cash App Pay with merchant-loaded Pay Kit; approval (`cashAppApproved`, Pay Kit's raw payload) → **Tokenize** button calls `tokenize(approval, fields)` with a `payment_method` object the page builds from one input per Spreedly field (shopper, billing, shipping, metadata key/value rows; empty inputs omitted; unvalidated) → SDK creates the `cash_app_pay` payment method (after a failure the page swaps in fresh auth for a retry) → purchase on the Afterpay gateway (`AFTERPAY_GATEWAY_TOKEN_NEW`, 503 `not_configured` without it) with the token and `grant_id`; the route (`src/cashAppPay/purchase.ts`, unit spec `test/api/cash-app-pay-purchase.spec.ts`) refuses more than 20500 cents and returns only `succeeded`/`token`/`state`/`message`/`amount`. `EXPECT_CASH_APP_SDK=true` makes the UI spec fail instead of skip without `SpreedlyCashAppPay`; `EXPECT_CASH_APP_CONFIG=true` makes the config spec require the Pay Kit settings | `await SpreedlyCashAppPay.load(config)` | `auth/params`, `cash-app-pay-purchase` |
 | `offsite-payments/` | Hub: paypal/sprel via `setupOffsitePayment`; subpages `braintree/` (`SpreedlyBraintree`), `stripe-apm/` (`SpreedlyStripeAPM`), `ebanx/` (LATAM methods) | offsite APIs | `offsite-purchase`, `braintree-purchase`, `stripe-apm-purchase`, `create-purchase`, `transactions/:t`, `confirm` |
 | `google-pay/` | `SpreedlyGooglePay`: page loads `pay.js`, SDK draws Google's button + tokenizes in-sheet (merchant-page `payment_methods.json`); needs a local SDK build until the global reaches the rc CDN. With `?sdk=express-checkout`, the Placement radio defaults to EC's `googlePay` option (`?placement=standalone` opts out): wallet row above the EC iframe, embedded in the page or in the page's own dialog (never EC's dialog mode), card tokens via `tokenGenerated`. Purchase branches on `googlePayType`: `TOKENIZED_CARD` → no 3DS; otherwise 3DS Global (default) or gateway 3DS + `SpreedlyThreeDSLifecycle` | HF + EC | `auth/params`, `simple-purchase`, `create-purchase-with-3ds-gateway-specific`, `transactions/:t/complete`, `create-purchase-with-3ds` |
 

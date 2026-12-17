@@ -4,6 +4,7 @@ import { Request, Response } from 'express';
 import { UserAgentAugmentedRequest } from 'express-useragent'
 import config from '../config';
 import { core, INVALID_TOKEN, isSpreedlyToken, sendCoreError } from '../coreClient';
+import { publicPaymentMethod } from '../publicTransaction';
 import { checkRedirectUrl, INVALID_REDIRECT_URL, serverCallbackUrl } from '../returnUrls';
 
 const OFFSITE_RETURN_PAGE = '/offsite-payments/handle_redirect.html';
@@ -641,7 +642,7 @@ export const createPazePaymentMethod = async (req: Request, res: Response): Prom
 
     const paymentMethodToken = response.data?.transaction?.payment_method?.token;
     res.json({
-      payment_method: response.data?.transaction?.payment_method,
+      payment_method: publicPaymentMethod(response.data?.transaction?.payment_method),
       payment_method_token: paymentMethodToken,
       success: Boolean(paymentMethodToken),
       transaction: response.data?.transaction,
