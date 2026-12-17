@@ -55,7 +55,9 @@ Do not reintroduce `POST /api/v1/payment_methods` as a forwarder to
   (`RATE_LIMIT_PURCHASE_PER_MIN`, 10, one shared count), `/auth/params` per IP and per visitor
   (`RATE_LIMIT_AUTH_PER_MIN`, 10), and over an hour per IP (`RATE_LIMIT_AUTH_PER_HOUR`, 60) and
   for all callers together (`AUTH_PARAMS_MAX_PER_HOUR`, 1000). Counts are in memory per dyno, so
-  N dynos allow N times each limit. Staging raises them for the CI e2e run (one runner IP). Auth
+  N dynos allow N times each limit. Staging raises them for the CI e2e run (one runner IP).
+  On production, requests with the `e2e_rate_limit` cookie equal to `E2E_RATE_LIMIT_TOKEN` (same value
+  as the GitHub secret) share one e2e bucket per limit, at the staging values, apart from real visitors. Auth
   params issuance is logged once a minute as counts (`auth_params_issued`), warning above
   `AUTH_PARAMS_WARN_PER_MIN` (100).
 - JSON and form bodies are capped at 32 KB.
