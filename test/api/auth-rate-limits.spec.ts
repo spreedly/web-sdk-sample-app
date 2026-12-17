@@ -22,7 +22,11 @@ test.afterAll(() => {
 });
 
 // Calls the limited route once per entry in `ips` (sent as X-Forwarded-For) and returns the statuses.
-const statuses = (env: Record<string, string>, ips: string[]): number[] => {
+const statuses = (
+  env: Record<string, string>,
+  ips: string[],
+  cookie?: string
+): number[] => {
   const program = `
     const express = require('express');
     const { randomBytes } = require('crypto');
@@ -37,7 +41,9 @@ const statuses = (env: Record<string, string>, ips: string[]): number[] => {
       const url = 'http://127.0.0.1:' + server.address().port + '/auth/params';
       const out = [];
       for (const ip of ${JSON.stringify(ips)}) {
-        out.push((await fetch(url, { headers: { 'X-Forwarded-For': ip } })).status);
+        const headers = { 'X-Forwarded-For': ip };
+        if (${JSON.stringify(cookie ?? '')}) headers.Cookie = ${JSON.stringify(cookie ?? '')};
+        out.push((await fetch(url, { headers })).status);
       }
       console.log(JSON.stringify(out));
       server.close();
@@ -79,4 +85,35 @@ test('all callers together are stopped at the hourly ceiling', () => {
       '198.51.100.4',
     ])
   ).toEqual([200, 200, 200, 429]);
+});
+
+const E2E_TOKEN = 'e2e-token-'.padEnd(40, 'x');
+
+test('a caller with the e2e cookie gets past the normal caps', () => {
+  const ip = '198.51.100.1';
+  expect(
+    statuses(
+      { RATE_LIMIT_AUTH_PER_HOUR: '2', E2E_RATE_LIMIT_TOKEN: E2E_TOKEN },
+      [ip, ip, ip, ip],
+      `e2e_rate_limit=${E2E_TOKEN}`
+    )
+  ).toEqual([200, 200, 200, 200]);
+});
+
+test('a wrong e2e cookie keeps the normal caps', () => {
+  const ip = '198.51.100.1';
+  expect(
+    statuses(
+      { RATE_LIMIT_AUTH_PER_HOUR: '2', E2E_RATE_LIMIT_TOKEN: E2E_TOKEN },
+      [ip, ip, ip],
+      `e2e_rate_limit=${E2E_TOKEN}y`
+    )
+  ).toEqual([200, 200, 429]);
+});
+
+test('the e2e cookie does nothing when the token is not set', () => {
+  const ip = '198.51.100.1';
+  expect(
+    statuses({ RATE_LIMIT_AUTH_PER_HOUR: '2' }, [ip, ip, ip], `e2e_rate_limit=${E2E_TOKEN}`)
+  ).toEqual([200, 200, 429]);
 });

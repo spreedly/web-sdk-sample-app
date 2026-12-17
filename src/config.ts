@@ -177,6 +177,14 @@ const resolveVisitorSessionSecret = (): string => {
   return secret;
 };
 
+// Callers that send it in the e2e_rate_limit cookie get their own, higher rate limits (CI e2e runs).
+const resolveE2eRateLimitToken = (): string | null => {
+  const token = process.env.E2E_RATE_LIMIT_TOKEN || '';
+  if (!token) return null;
+  if (token.length < 32) throw new Error('E2E_RATE_LIMIT_TOKEN is too short');
+  return token;
+};
+
 export interface RateLimitConfig {
   // Every request that reaches the visitor session middleware, per IP.
   sitePerMinute: number;
@@ -245,6 +253,7 @@ interface Config {
   basicAuth: BasicAuthConfig | null;
   visitorSessionSecret: string;
   rateLimits: RateLimitConfig;
+  e2eRateLimitToken: string | null;
   privateKey: string;
   certificateToken: string;
   spreedlyEnvironmentKey: string;
@@ -305,6 +314,7 @@ const config: Config = {
   basicAuth: resolveBasicAuth(),
   visitorSessionSecret: resolveVisitorSessionSecret(),
   rateLimits: resolveRateLimits(),
+  e2eRateLimitToken: resolveE2eRateLimitToken(),
   privateKey: process.env.PRIVATE_KEY_NEW || '',
   certificateToken: process.env.CERTIFICATE_TOKEN_NEW || '',
   spreedlyEnvironmentKey: process.env.SPREEDLY_ENVIRONMENT_KEY_NEW || '',
