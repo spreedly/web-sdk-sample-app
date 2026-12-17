@@ -47,7 +47,7 @@ const config = {
     baseURL: process.env.PUBLIC_APP_ORIGIN,
     httpCredentials,
     storageState: resolveStorageState(),
-    trace: 'on-first-retry',
+    trace: process.env.E2E_RATE_LIMIT_TOKEN ? 'off' : 'on-first-retry',
   },
 
   timeout: 90 * 1000,
