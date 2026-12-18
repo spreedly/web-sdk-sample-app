@@ -264,6 +264,11 @@ interface Config {
   stripeGatewayToken: string;
   paypalGatewayToken: string;
   ebanxGatewayToken: string;
+  // Afterpay API credentials, used for GET /v2/configuration.
+  afterpayMerchantId: string;
+  afterpaySecretKey: string;
+  afterpayEnvironment: 'sandbox' | 'production';
+  afterpayPlacementIds: Record<string, string>;
   braintreeGatewayToken: string;
   // Cash App Pay purchases run on an Afterpay gateway.
   afterpayGatewayToken: string;
@@ -325,6 +330,12 @@ const config: Config = {
   stripeGatewayToken: process.env.STRIPE_GATEWAY_TOKEN_NEW || '',
   paypalGatewayToken: process.env.PAYPAL_GATEWAY_TOKEN_NEW || '',
   ebanxGatewayToken: process.env.EBANX_GATEWAY_TOKEN_NEW || '',
+  afterpayMerchantId: process.env.AFTERPAY_MERCHANT_ID || '',
+  afterpaySecretKey: process.env.AFTERPAY_SECRET_KEY || '',
+  afterpayEnvironment: process.env.AFTERPAY_ENVIRONMENT === 'production' ? 'production' : 'sandbox',
+  afterpayPlacementIds: {
+    product: process.env.AFTERPAY_PLACEMENT_ID_PRODUCT || '',
+  },
   braintreeGatewayToken: process.env.BRAINTREE_GATEWAY_TOKEN_NEW || '',
   afterpayGatewayToken: process.env.AFTERPAY_GATEWAY_TOKEN_NEW || '',
   cashAppClientId: process.env.CASH_APP_CLIENT_ID_NEW || '',
