@@ -335,7 +335,6 @@ const config: Config = {
   afterpayEnvironment: process.env.AFTERPAY_ENVIRONMENT === 'production' ? 'production' : 'sandbox',
   afterpayPlacementIds: {
     product: process.env.AFTERPAY_PLACEMENT_ID_PRODUCT || '',
-    cart: process.env.AFTERPAY_PLACEMENT_ID_CART || '',
   },
   braintreeGatewayToken: process.env.BRAINTREE_GATEWAY_TOKEN_NEW || '',
   afterpayGatewayToken: process.env.AFTERPAY_GATEWAY_TOKEN_NEW || '',

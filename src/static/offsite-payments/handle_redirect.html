@@ -360,7 +360,11 @@
         if (isAfterpay) {
           useAfterpayNavigation();
           if (resultType === 'processing') {
-            offerAfterpayCapture(transaction);
+            if (response.capture_sent) {
+              showCaptureAlreadySent(transaction);
+            } else {
+              offerAfterpayCapture(transaction);
+            }
           }
         }
       } catch (error) {
@@ -381,6 +385,16 @@
       if (logo) logo.href = '/index.html';
     }
 
+    function showCaptureAlreadySent(purchase) {
+      document.getElementById('capture-section').classList.add('hidden');
+      showResult('processing', {
+        title: 'Capture Already Sent',
+        message: 'This purchase can\'t be captured again. Check the transaction in Spreedly for the result.',
+        transaction: purchase,
+        transactionToken: purchase.token,
+      });
+    }
+
     // The purchase stays `processing` after capture, so the capture response is the outcome.
     function offerAfterpayCapture(purchase) {
       const section = document.getElementById('capture-section');
@@ -388,7 +402,7 @@
       section.classList.remove('hidden');
 
       button.addEventListener('click', async () => {
-        // A repeated capture can create a second capture record.
+        // The server also refuses a second capture.
         button.disabled = true;
         button.textContent = 'Capturing...';
         try {
@@ -408,6 +422,10 @@
             extraRows: [['Captured purchase', purchase.token]],
           });
         } catch (error) {
+          if (error.response?.status === 409) {
+            showCaptureAlreadySent(purchase);
+            return;
+          }
           button.disabled = false;
           button.textContent = 'Capture payment';
           const errorMessage = document.getElementById('error-message');

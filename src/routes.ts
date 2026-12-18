@@ -5,7 +5,7 @@ import { recordsCreatedTransaction, requireOwnedTransaction } from './transactio
 import { createSessionHandler, requireVisitorSession } from './visitorSession';
 import { publicTransactionResponses } from './publicTransaction';
 import { getAuthParams } from './controllers/auth';
-import { getAfterpayGatewayToken, getAfterpayMerchantConfig } from './controllers/afterpay-config';
+import { getAfterpayMerchantConfig } from './controllers/afterpay-config';
 import { 
   retainPaymentMethod, 
   createPurchaseTransaction, 
@@ -445,12 +445,23 @@ router.get('/transactions/:transactionToken', requireOwnedTransaction(), getTran
  *         description: Capture transaction returned by Spreedly
  *       400:
  *         description: Invalid transaction token format, or the transaction is not on the Afterpay gateway
+ *       404:
+ *         description: This visitor didn't create the transaction
+ *       409:
+ *         description: A capture was already sent for this purchase
  *       422:
  *         description: Spreedly declined the capture (the response carries the capture transaction)
+ *       429:
+ *         description: Too many requests
  *       503:
  *         description: The Afterpay gateway token is not configured on the server
  */
-router.post('/transactions/:transactionToken/capture', captureAfterpayTransaction);
+router.post(
+  '/transactions/:transactionToken/capture',
+  requireOwnedTransaction(),
+  purchaseRateLimit,
+  captureAfterpayTransaction
+);
 
 /**
  * @swagger
@@ -603,11 +614,20 @@ router.post('/stripe-apm-purchase', ...createsTransaction, createStripeAPMPurcha
  *                   type: string
  *                 callback_url:
  *                   type: string
+ *                 gateway_specific_fields:
+ *                   type: object
+ *                   description: Only afterpay.popup_origin_url, for Afterpay's in-app checkout. It must be https://static.afterpay.com.
  *     responses:
  *       200:
  *         description: Purchase transaction created successfully
+ *       400:
+ *         description: redirect_url is not a page on this app, or popup_origin_url is not an allowed origin
+ *       422:
+ *         description: An Afterpay amount that isn't 1–20500 cents, or a currency other than USD
  *       500:
  *         description: Error creating purchase
+ *       503:
+ *         description: The gateway's token is not configured on the server
  */
 router.post('/create-purchase', ...createsTransaction, createPurchase);
 
@@ -1628,21 +1648,5 @@ router.post('/cash-app-pay-purchase', purchaseRateLimit, createCashAppPayPurchas
  *         description: The Afterpay API credentials are not configured
  */
 router.get('/afterpay/merchant-config', getAfterpayMerchantConfig);
-
-/**
- * @swagger
- * /api/v1/afterpay/gateway:
- *   get:
- *     description: The Afterpay gateway token the page passes to SpreedlyAfterpay.
- *     tags: [Offsite Payments]
- *     produces:
- *       - application/json
- *     responses:
- *       200:
- *         description: '{"gatewayToken": string}'
- *       404:
- *         description: The Afterpay gateway is not configured on the server
- */
-router.get('/afterpay/gateway', getAfterpayGatewayToken);
 
 export default router;

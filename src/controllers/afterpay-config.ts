@@ -9,6 +9,12 @@ const AFTERPAY_API_BASE = {
 } as const;
 const MERCHANT_CONFIG_TTL_MS = 24 * 60 * 60 * 1000;
 
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const EXPRESS_VERSION: string = require('express/package.json').version;
+const afterpayUserAgent = (): string =>
+  `SpreedlyWebSdkSampleApp/1.0 (Express/${EXPRESS_VERSION}; Node/${process.versions.node}; ` +
+  `Merchant/${config.afterpayMerchantId}) ${config.publicAppOrigin}`;
+
 interface AfterpayMoney {
   amount?: string;
   currency?: string;
@@ -25,9 +31,8 @@ let merchantConfigCache: { at: number; body: Record<string, unknown> } | null = 
 export const getAfterpayMerchantConfig = async (_req: Request, res: Response): Promise<void> => {
   res.set('Cache-Control', 'no-store');
   if (!config.afterpayMerchantId || !config.afterpaySecretKey) {
-    res.status(503).json({
-      error: 'Afterpay API credentials are not configured (AFTERPAY_MERCHANT_ID, AFTERPAY_SECRET_KEY).',
-    });
+    console.warn('Afterpay merchant-config: AFTERPAY_MERCHANT_ID and AFTERPAY_SECRET_KEY are not set');
+    res.status(503).json({ error: 'Afterpay is not configured on this server.' });
     return;
   }
   if (merchantConfigCache && Date.now() - merchantConfigCache.at < MERCHANT_CONFIG_TTL_MS) {
@@ -47,7 +52,7 @@ export const getAfterpayMerchantConfig = async (_req: Request, res: Response): P
         ]),
         auth: { username: config.afterpayMerchantId, password: config.afterpaySecretKey },
         headers: {
-          'User-Agent': `SpreedlyWebSdkSampleApp/1.0 (Merchant/${config.afterpayMerchantId})`,
+          'User-Agent': afterpayUserAgent(),
           Accept: 'application/json',
         },
         timeout: 20000,
@@ -85,12 +90,4 @@ export const getAfterpayMerchantConfig = async (_req: Request, res: Response): P
   };
   merchantConfigCache = { at: Date.now(), body };
   res.json(body);
-};
-
-export const getAfterpayGatewayToken = (_req: Request, res: Response): void => {
-  if (!config.afterpayGatewayToken) {
-    res.status(404).json({ error: 'Afterpay gateway is not configured on the server' });
-    return;
-  }
-  res.json({ gatewayToken: config.afterpayGatewayToken });
 };

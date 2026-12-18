@@ -1,4 +1,4 @@
-import { expect, Page } from "@playwright/test";
+import { expect, Page, test } from "@playwright/test";
 import { SELECTORS } from "../util/test-constants";
 import { landingPage } from "./landingPage";
 
@@ -35,7 +35,20 @@ export const afterpayPage = {
     await expect(
       page.locator(`${SELECTORS.AFTERPAY_PAYMENT_SECTION}, #error-state`).locator('visible=true')
     ).toHaveCount(1, { timeout: 20000 });
-    return page.evaluate(() => typeof (window as unknown as { SpreedlyAfterpay?: unknown }).SpreedlyAfterpay === 'function');
+    return page.evaluate(
+      () =>
+        typeof (window as unknown as { SpreedlyAfterpay?: { load?: unknown } }).SpreedlyAfterpay?.load ===
+        'function'
+    );
+  },
+
+  /** Skips without SpreedlyAfterpay; with EXPECT_AFTERPAY_SDK=true the test fails instead. */
+  requireSdk: (ready: boolean) => {
+    if (process.env.EXPECT_AFTERPAY_SDK === 'true') {
+      expect(ready, 'The loaded SDK build has no SpreedlyAfterpay').toBe(true);
+      return;
+    }
+    test.skip(!ready, 'The loaded SDK build has no SpreedlyAfterpay');
   },
 
   clickPay: async (page: Page) => {

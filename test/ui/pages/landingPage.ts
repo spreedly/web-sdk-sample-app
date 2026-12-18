@@ -43,7 +43,7 @@ export const landingPage = {
         await offsitePaymentsButton.click();
 },
     clickOnAfterpayButton: async (page: Page) => {
-        const afterpayButton = page.locator(SELECTORS.AFTERPAY_BUTTON);
+        const afterpayButton = await showFlowCard(page, SELECTORS.AFTERPAY_BUTTON);
         await expect(afterpayButton).toBeVisible();
         await afterpayButton.click();
 },

@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import express from 'express';
 import type { Server } from 'http';
 import type { AddressInfo } from 'net';
+import path from 'path';
 
 // Runs the capture route in its own app against a stand-in for Spreedly, so no real capture is sent.
 
@@ -51,6 +52,11 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   await Promise.all(servers.map((s) => new Promise((resolve) => s.close(resolve))));
+  // Unloads the app, so a later spec in this worker loads it with its own settings.
+  const src = path.resolve(__dirname, '../../src');
+  Object.keys(require.cache)
+    .filter((file) => file.startsWith(src))
+    .forEach((file) => delete require.cache[file]);
 });
 
 test.beforeEach(() => {

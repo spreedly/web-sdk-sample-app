@@ -5,7 +5,7 @@
 (function () {
   const BUTTON_CONTAINER_ID = 'spreedly-afterpay-button';
   const MESSAGING_CONTAINER_ID = 'spreedly-afterpay-messaging';
-  const MESSAGING_PAGE_TYPE = 'cart';
+  const MESSAGING_PAGE_TYPE = 'product';
   const CURRENCY = 'USD';
   const EXPECTED_GATEWAY_TYPE = 'afterpay';
 
@@ -36,6 +36,7 @@
       case 'CONFIG_INVALID':
       case 'SCRIPT_LOAD_FAILED':
       case 'MOUNT_FAILED':
+      case 'BUTTON_IMAGE_FAILED':
         return "Afterpay couldn't be loaded. Please refresh the page.";
       default:
         return "We couldn't start your Afterpay checkout. Please try again.";
@@ -50,8 +51,7 @@
       note.textContent =
         "Your Afterpay settings aren't available, so a standard installment message is shown.";
       console.info(
-        'Afterpay: GET /api/v1/afterpay/merchant-config failed. Set AFTERPAY_MERCHANT_ID and ' +
-          'AFTERPAY_SECRET_KEY on the server to load real On-Site Messaging.'
+        "Afterpay: your Afterpay settings couldn't be loaded, so a standard installment message is shown."
       );
     } else {
       note.textContent = message.unavailable
@@ -110,11 +110,6 @@
     return transaction?.checkout_url;
   }
 
-  async function fetchGatewayToken() {
-    const response = await axios.get('/api/v1/afterpay/gateway');
-    return response.data.gatewayToken;
-  }
-
   function setPickersEnabled(enabled) {
     el('spreedly-afterpay-button-type').disabled = !enabled;
     el('spreedly-afterpay-button-color').disabled = !enabled;
@@ -139,9 +134,8 @@
     try {
       const authParams = await SpreedlyUtils.fetchAuthParams();
       el('debug-env-key').textContent = `${String(authParams.environmentKey).substring(0, 10)}...`;
-      instance = new window.SpreedlyAfterpay({
+      instance = await window.SpreedlyAfterpay.load({
         environmentKey: authParams.environmentKey,
-        gatewayToken: await fetchGatewayToken(),
         getAuthDetails,
         getAfterpayConfig: () =>
           axios.get('/api/v1/afterpay/merchant-config').then(response => response.data),
@@ -173,7 +167,7 @@
     });
     instance.on('afterpayReady', clearStatus);
     instance.on('afterpayButtonClicked', () => status('Taking you to Afterpay…', 'info'));
-    instance.on('afterpayTokenGenerated', ({ token }) => console.info('afterpayTokenGenerated', token));
+    instance.on('afterpayTokenGenerated', () => console.info('afterpayTokenGenerated'));
     instance.on('afterpayMessagingReady', () => console.info('afterpayMessagingReady'));
 
     afterpay = instance;
@@ -238,7 +232,7 @@
 
       debugStatus('Loading SDK...');
       await loadSDK();
-      if (typeof window.SpreedlyAfterpay !== 'function') {
+      if (typeof window.SpreedlyAfterpay?.load !== 'function') {
         throw new Error("This version of the Spreedly SDK doesn't include Afterpay (SpreedlyAfterpay).");
       }
     } catch (error) {

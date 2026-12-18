@@ -371,6 +371,15 @@ npm run start
 
 1. Open `http://localhost:3000` in your browser.
 
+To try Afterpay (`afterpay/`), also set these in `.env`:
+
+| Variable | Description |
+|----------|-------------|
+| `AFTERPAY_GATEWAY_TOKEN_NEW` | Token of your Spreedly Afterpay gateway. Required for purchases. |
+| `AFTERPAY_MERCHANT_ID`, `AFTERPAY_SECRET_KEY` | Your Afterpay API credentials, the same ones your Spreedly Afterpay gateway uses. Used only on the server, to read your Afterpay settings. Without them the page shows a standard installment message. |
+| `AFTERPAY_ENVIRONMENT` | `sandbox` (default) or `production`, matching those credentials. |
+| `AFTERPAY_PLACEMENT_ID_PRODUCT` | Optional. Your Product placement ID from Afterpay's Business Hub (On-Site Messaging). |
+
 
 
 ### How the Sample App Works

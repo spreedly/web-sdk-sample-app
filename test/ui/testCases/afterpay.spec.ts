@@ -3,7 +3,7 @@ import { MONOREPO_URLS } from '../util/urls';
 import { afterpayPage } from '../pages/afterpayPage';
 import { SELECTORS } from '../util/test-constants';
 
-const NO_CREDENTIALS = { error: 'Afterpay API credentials are not configured.' };
+const NO_CREDENTIALS = { error: 'Afterpay is not configured on this server.' };
 
 const MERCHANT_CONFIG = {
   environment: 'sandbox',
@@ -16,8 +16,7 @@ const MERCHANT_CONFIG = {
 test.describe('afterpay page (SpreedlyAfterpay)', () => {
 
   const ready = async (page: import('@playwright/test').Page) => {
-    const hasSpreedlyAfterpay = await afterpayPage.waitUntilReady(page);
-    test.skip(!hasSpreedlyAfterpay, 'The loaded Spreedly SDK has no SpreedlyAfterpay');
+    afterpayPage.requireSdk(await afterpayPage.waitUntilReady(page));
   };
 
   test('the landing card opens the page and the SDK draws the button and default message', async ({ page }) => {
@@ -43,7 +42,7 @@ test.describe('afterpay page (SpreedlyAfterpay)', () => {
     await ready(page);
     const placement = afterpayPage.getPlacement(page);
     await expect(placement).toHaveAttribute('data-mpid', 'mpid-test', { timeout: 20000 });
-    await expect(placement).toHaveAttribute('data-page-type', 'cart');
+    await expect(placement).toHaveAttribute('data-page-type', 'product');
     await expect(page.locator('#spreedly-afterpay-messaging-source')).toHaveText('');
     await expect(placement).toHaveAttribute('data-currency', 'USD');
     await expect(placement).toHaveAttribute('data-consumer-locale', 'en-US');
@@ -239,6 +238,26 @@ test.describe('afterpay return page', () => {
       await expect(afterpayPage.getReturnError(page)).toContainText('not configured');
       await expect(afterpayPage.getReturnTitle(page)).toHaveText('Payment Processing');
       await expect(afterpayPage.getCaptureButton(page)).toBeEnabled();
+    })
+
+    test('reopening a captured purchase does not offer capture again', async ({ page }) => {
+      await page.route('**/api/v1/transactions/*', route =>
+        route.fulfill({ json: { transaction: processing(), capture_sent: true } })
+      );
+      await page.goto('/offsite-payments/handle_redirect.html?transaction_token=TXN_TEST');
+
+      await expect(afterpayPage.getReturnTitle(page)).toHaveText('Capture Already Sent');
+      await expect(afterpayPage.getCaptureButton(page)).toBeHidden();
+    })
+
+    test('a repeat capture refused by the server removes the button', async ({ page }) => {
+      await afterpayPage.mockCapture(page, 409, { error: 'A capture was already sent for this purchase.' });
+      await afterpayPage.openReturnPage(page, processing());
+
+      await afterpayPage.getCaptureButton(page).click();
+
+      await expect(afterpayPage.getReturnTitle(page)).toHaveText('Capture Already Sent');
+      await expect(afterpayPage.getCaptureButton(page)).toBeHidden();
     })
 
     test('no capture is offered once the purchase has succeeded', async ({ page }) => {

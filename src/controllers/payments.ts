@@ -2,12 +2,16 @@ import axios, { AxiosError } from 'axios';
 import { createHash, timingSafeEqual } from 'crypto';
 import { Request, Response } from 'express';
 import { UserAgentAugmentedRequest } from 'express-useragent'
+import { MAX_PURCHASE_CENTS } from '../cashAppPay/purchase';
 import config from '../config';
 import { core, INVALID_TOKEN, isSpreedlyToken, sendCoreError } from '../coreClient';
 import { publicPaymentMethod } from '../publicTransaction';
 import { checkRedirectUrl, INVALID_REDIRECT_URL, serverCallbackUrl } from '../returnUrls';
 
 const OFFSITE_RETURN_PAGE = '/offsite-payments/handle_redirect.html';
+
+// The origin the mobile app sends for Afterpay's in-app checkout. Any other value is refused.
+export const AFTERPAY_POPUP_ORIGINS: readonly string[] = ['https://static.afterpay.com'];
 
 const getGatewayKey = (gateway: string = 'spreedly') => {
   switch (gateway) {
@@ -365,11 +369,27 @@ export const getTransaction = async (req: Request, res: Response): Promise<void>
   }
   try {
     const response = await core.get(`/v1/transactions/${encodeURIComponent(transactionToken)}.json`);
-    res.json(response.data);
+    // Tells the return page not to offer a second capture.
+    res.json(
+      capturedPurchases.has(transactionToken)
+        ? { ...response.data, capture_sent: true }
+        : response.data
+    );
   } catch (error) {
     sendCoreError(error, res);
   }
 };
+
+// Capture each purchase only once. In your app, store this with the order: this list is kept in
+// memory and is cleared when the server restarts.
+const capturedPurchases = new Set<string>();
+
+const ALREADY_CAPTURED = { error: 'A capture was already sent for this purchase.' };
+
+// True when Spreedly refused the request, so nothing was captured. After a timeout or a server
+// error the outcome is unknown.
+const wasRefused = (error: unknown): boolean =>
+  axios.isAxiosError(error) && !!error.response && error.response.status < 500;
 
 const NOT_AFTERPAY = { error: 'Only transactions on the Afterpay gateway can be captured here' };
 
@@ -392,10 +412,27 @@ export const captureAfterpayTransaction = async (req: Request, res: Response): P
       return;
     }
 
-    const response = await core.post(
-      `/v1/transactions/${encodeURIComponent(transactionToken)}/capture.json`,
-      {}
-    );
+    if (capturedPurchases.has(transactionToken)) {
+      res.status(409).json(ALREADY_CAPTURED);
+      return;
+    }
+    // Recorded before the call, so two requests at the same time can't both capture.
+    capturedPurchases.add(transactionToken);
+
+    let response;
+    try {
+      response = await core.post(
+        `/v1/transactions/${encodeURIComponent(transactionToken)}/capture.json`,
+        {}
+      );
+    } catch (error) {
+      if (wasRefused(error)) capturedPurchases.delete(transactionToken);
+      throw error;
+    }
+    const capture = response.data?.transaction;
+    if (!capture?.succeeded && !['pending', 'processing'].includes(capture?.state)) {
+      capturedPurchases.delete(transactionToken);
+    }
     res.json(response.data);
   } catch (error) {
     sendCoreError(error, res);
@@ -465,6 +502,25 @@ export const createPurchase = async (req: Request, res: Response): Promise<void>
     return;
   }
 
+  if (req.body.gateway === 'afterpay') {
+    if (!Number.isInteger(amount) || amount < 1 || amount > MAX_PURCHASE_CENTS) {
+      res.status(422).json({
+        error: `amount must be a whole number of cents from 1 to ${MAX_PURCHASE_CENTS}`,
+      });
+      return;
+    }
+    if (currency_code !== 'USD') {
+      res.status(422).json({ error: 'Afterpay purchases must be in USD' });
+      return;
+    }
+  }
+
+  const popupOriginUrl = req.body.transaction?.gateway_specific_fields?.afterpay?.popup_origin_url;
+  if (popupOriginUrl !== undefined && !AFTERPAY_POPUP_ORIGINS.includes(popupOriginUrl)) {
+    res.status(400).json({ error: 'popup_origin_url must be an allowed origin' });
+    return;
+  }
+
   const gateway_key = getGatewayKey(req.body.gateway || 'spreedly');
   if (!gateway_key) {
     res.status(503).json({
@@ -483,9 +539,7 @@ export const createPurchase = async (req: Request, res: Response): Promise<void>
     },
   };
 
-  // Afterpay's in-app checkout sends its result to this origin. Only https origins are passed on.
-  const popupOriginUrl = req.body.transaction?.gateway_specific_fields?.afterpay?.popup_origin_url;
-  if (typeof popupOriginUrl === 'string' && popupOriginUrl.startsWith('https://')) {
+  if (popupOriginUrl !== undefined) {
     body.transaction.gateway_specific_fields = { afterpay: { popup_origin_url: popupOriginUrl } };
   }
 
