@@ -121,4 +121,67 @@ export const afterpayPage = {
     });
     return captured;
   },
+
+  verifyTransactionApiResponse: (
+    apiResponse: any,
+    expectedToken: string,
+    succeeded: boolean,
+    state: string,
+    message: string,
+    transactionType: string,
+    amount: number,
+    currencyCode: string,
+    gatewayType: string,
+    paymentMethodType: string,
+    storageState: string,
+    responseSuccess: boolean,
+    responseMessage: string,
+    responseErrorCode: string | null = null
+  ) => {
+    const transaction = apiResponse?.transaction;
+    expect(transaction?.token).toBe(expectedToken);
+    expect(transaction?.state).toBe(state);
+    expect(transaction?.succeeded).toBe(succeeded);
+    expect(transaction?.message).toBe(message);
+    expect(transaction?.transaction_type).toBe(transactionType);
+    expect(transaction?.amount).toBe(amount);
+    expect(transaction?.currency_code).toBe(currencyCode);
+    expect(transaction?.gateway_type).toBe(gatewayType);
+    expect(transaction?.warning).toBeNull();
+    expect(transaction?.checkout_url).toBeTruthy();
+    expect(transaction?.required_action).toBe('none');
+    expect(transaction?.payment_method?.token).toBeTruthy();
+    expect(transaction?.payment_method?.payment_method_type).toBe(paymentMethodType);
+    expect(transaction?.payment_method?.storage_state).toBe(storageState);
+    expect(transaction?.response?.success).toBe(responseSuccess);
+    expect(transaction?.response?.message).toBe(responseMessage);
+    expect(transaction?.response?.error_code).toBe(responseErrorCode);
+  },
+
+  verifyCaptureApiResponse: (
+    apiResponse: any,
+    succeeded: boolean,
+    state: string,
+    message: string,
+    transactionType: string,
+    amount: number,
+    currencyCode: string,
+    gatewayType: string,
+    responseSuccess: boolean,
+    responseMessage: string
+  ) => {
+    const transaction = apiResponse?.transaction;
+    expect(transaction?.token).toBeTruthy();
+    expect(transaction?.state).toBe(state);
+    expect(transaction?.succeeded).toBe(succeeded);
+    expect(transaction?.message).toBe(message);
+    expect(transaction?.transaction_type).toBe(transactionType);
+    expect(transaction?.amount).toBe(amount);
+    expect(transaction?.currency_code).toBe(currencyCode);
+    expect(transaction?.gateway_type).toBe(gatewayType);
+    expect(transaction?.warning).toBeNull();
+    expect(transaction?.response?.success).toBe(responseSuccess);
+    expect(transaction?.response?.message).toBe(responseMessage);
+    expect(transaction?.response?.error_code).toBeNull();
+  },
 };
