@@ -38,6 +38,12 @@
   - [Knowing whether it rendered](#knowing-whether-it-rendered)
   - [Thing that catch you out](#thing-that-catch-you-out)
 - [Cleaning up and re-mounting](#cleaning-up-and-re-mounting)
+- [Native mobile SDKs](#native-mobile-sdks)
+  - [Checkout](#checkout)
+  - [Cancel](#cancel)
+  - [Vault without purchase](#vault-without-purchase)
+  - [Vault with purchase and saved wallets](#vault-with-purchase-and-saved-wallets)
+  - [App return URLs](#app-return-urls)
 
 ---
 
@@ -1152,3 +1158,117 @@ await ppcp.mount();
 
 `isMounted()` tells you where you are: `false` before the first successful `mount()`, and after
 `destroy()`.
+
+---
+
+## Native mobile SDKs
+
+Spreedly's iOS and Android checkout SDKs run PayPal's native SDK (PayPal Mobile SDK 3.2.0) for
+PayPal, Pay Later, PayPal Credit and Venmo. Their backend still goes through Spreedly's
+`paypal_commerce_platform` gateway; nothing calls PayPal REST directly. The sample backend's
+`/api/v1/ppcp/spreedly/*` routes show the calls. The field-by-field contract is in the
+[API Reference](./API_REFERENCE.md#sample-backend-routes-for-the-native-mobile-sdks).
+
+The difference from the web flow: the app approves in PayPal's own sheet and never visits
+Spreedly's redirect leg, so the backend finalizes the transaction with **Confirm**.
+
+Orders, setup tokens and saved wallets belong to the visitor session that created them. A native app
+keeps one session for the whole flow (the `x-visitor-session` header or the visitor cookie), as the
+direct `/ppcp/*` routes already require; another session gets `404`.
+
+PayPal references (PayPal Mobile SDK 3.2.0):
+
+- Server: create an order — [iOS](https://github.com/paypal/paypal-ios/blob/3.2.0/Guides/integration-guides/paypal-checkout.md#server-create-an-order), [Android](https://github.com/paypal/paypal-android/blob/3.2.0/Docs/integration-guides/android-paypal-checkout.md#server-create-an-order)
+- Step 6: capture the order — [iOS](https://github.com/paypal/paypal-ios/blob/3.2.0/Guides/integration-guides/paypal-checkout.md#step-6-capture-the-order), [Android](https://github.com/paypal/paypal-android/blob/3.2.0/Docs/integration-guides/android-paypal-checkout.md#step-6-capture-the-order)
+- Vault without Purchase — [iOS](https://github.com/paypal/paypal-ios/blob/3.2.0/Guides/integration-guides/paypal-checkout.md#vault-without-purchase), [Android](https://github.com/paypal/paypal-android/blob/3.2.0/Docs/integration-guides/android-paypal-checkout.md#vault-without-purchase)
+- Venmo: server create order — [iOS](https://github.com/paypal/paypal-ios/blob/main/Guides/integration-guides/venmo-checkout.md#server-create-the-order-with-the-venmo-payment-source), [Android (draft)](https://github.com/paypal/paypal-android/blob/docs/v3-venmo-guides/Docs/integration-guides/android-venmo-checkout.md#server-create-the-order-with-the-venmo-payment-source)
+
+Spreedly: [PayPal Commerce Platform gateway guide](https://developer.spreedly.com/docs/paypal-commerce-platform-gateway-guide).
+
+### Checkout
+
+1. **Create the order.** The app posts `intent`, `funding_source`, `sdk_session: true`,
+   `client_metadata_id` and, for Venmo, `return_url` / `cancel_url` to
+   `POST /api/v1/ppcp/spreedly/orders`. The backend creates a `paypal` (or `venmo`) payment method,
+   then calls `purchase.json` (`CAPTURE`) or `authorize.json` (`AUTHORIZE`) with those fields as
+   gateway specific fields:
+
+   ```json
+   "gateway_specific_fields": {
+     "paypal_commerce_platform": {
+       "sdk_session": true,
+       "client_metadata_id": "<from the app>",
+       "return_url": "https://<app-link-host>/paypal/return",
+       "cancel_url": "https://<app-link-host>/paypal/cancel"
+     }
+   }
+   ```
+
+   For PayPal, Pay Later or Credit the block has `funding_source` instead of the URLs. The response's
+   `id` (the transaction's `setup_verification`) is the PayPal order id, the only value the SDK needs.
+   `transaction_token` is there for reconciliation after process death.
+
+2. **The app runs PayPal's sheet** with the order id.
+
+3. **Finalize.** On approval the app posts `POST /api/v1/ppcp/spreedly/orders/{id}/capture`. While
+   the transaction is `pending` the backend calls
+
+   ```http
+   POST /v1/transactions/{token}/confirm.json
+   { "state": "Successful", "setup_verification": "<order id>" }
+   ```
+
+   which runs the PayPal capture (purchase) or authorize (authorization), reads the transaction again
+   and, for an authorization, calls `capture.json`. Core rejects Confirm on a transaction that is no
+   longer `pending`, and the backend reads the state before confirming, so a retried call is safe.
+
+4. **Read the answer.** `200` only means paid. `422` means not paid: `refused: true` is a decline
+   (the order is done), `refused: false` is anything unclear (keep the order and reconcile later).
+
+With the authorize option (`intent: AUTHORIZE`, `commit: false`) the SDK skips its own capture
+step, so the app calls `/capture` from `onApprove`.
+
+### Cancel
+
+From the SDK's cancel callback the app posts `POST /api/v1/ppcp/spreedly/orders/{id}/cancel`. While
+the transaction is `pending` the backend confirms it `Cancelled`. Otherwise it changes nothing.
+
+### Vault without purchase
+
+PayPal accounts only: PayPal's Venmo SDK is one-time checkout only.
+
+1. `POST /api/v1/ppcp/spreedly/vault/setup` with `{ "sdk_session": true }` (optionally
+   `return_url` / `cancel_url`). The backend calls `verify.json` with the `sdk_session` GSF and answers
+   `{ setupToken, transaction_token, state }`. `setupToken` is the verification's
+   `setup_verification`, the PayPal setup token the SDK's `vault(...)` call takes.
+2. The app runs PayPal's vault sheet.
+3. `POST /api/v1/ppcp/spreedly/vault/complete` with `{ "vaultSetupToken": "<setupToken>" }`. The
+   backend confirms the verification (`Successful`, `setup_verification` = the setup token), re-reads
+   the payment method and records its `vault#…` reference. Failures use the same `422` `refused` split
+   as capture.
+
+This needs Spreedly Core to honour `sdk_session` on `verify` (leave its own https URLs off the setup
+token). Until then the native vault sheet returns to a browser page instead of the app.
+
+### Vault with purchase and saved wallets
+
+Send `store_in_vault: true` with the order; the backend merges the `vault` GSF
+(`store_in_vault: ON_SUCCESS`, `usage_type: MERCHANT`) with the SDK fields. After `/capture` the
+response carries `savedPaymentMethod`. Saved wallets are listed and charged (MIT or CIT) with the
+same routes as on the web: [Charging a saved wallet](#charging-a-saved-wallet).
+
+### App return URLs
+
+The backend forwards an app's `return_url` / `cancel_url` only when it is on the
+`PPCP_APP_RETURN_URLS` allowlist (comma-separated) or an https page on this app; anything else is a
+`400`. An https entry matches the exact host and path and lets the query vary. A custom-scheme entry
+matches on prefix. For the demo apps:
+
+| App | Universal Link / App Link | Custom scheme |
+|---|---|---|
+| iOS demo | `https://<ios-universal-link-host>/paypal-ppcp-return`, `/paypal-ppcp-cancel`, `/objc/paypal-ppcp-return`, `/objc/paypal-ppcp-cancel` | `spreedlyapp://`, `spreedlycapp://` |
+| Android demo | `https://<android-app-link-host>/paypal/return`, `/paypal/cancel` | `com.spreedly.app.paypal://x-callback-url/paypal-sdk/` |
+
+Venmo needs these URLs on the order: `VenmoClient` takes no URL config, so they are its only way back
+to the app. Prefer https App Links / Universal Links; PayPal's Android Venmo draft guide says there is
+no custom-scheme fallback.

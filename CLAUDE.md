@@ -146,6 +146,11 @@ Do not reintroduce `POST /api/v1/payment_methods` as a forwarder to
   `/rn/paypal-ppcp-return` / `-cancel`. They are Universal Links; the page only
   shows if iOS keeps the link in the browser. It is text only: never redirect or link to the app's
   custom scheme, which makes iOS ask "Open in app?". Outside the staging login.
+- **`PPCP_APP_RETURN_URLS` is unsuffixed too.** Comma-separated mobile demo return URLs that
+  `POST /ppcp/spreedly/orders` and `/vault/setup` may forward as `return_url` / `cancel_url` GSFs:
+  https entries match exact host + path (query free), `scheme://…` entries match on prefix; bad
+  entries are logged and skipped. Unset: only https pages on this app pass, so native Venmo orders
+  (which require the URLs) get a 400.
 
 ## Flows (landing page `src/static/index.html`; `?sdk=hosted-fields|express-checkout` threads through URLs)
 

@@ -58,6 +58,7 @@ import {
   getSpreedlyPPCPTransactionByToken,
   createSpreedlyPPCPOrder,
   captureSpreedlyPPCPOrder,
+  cancelSpreedlyPPCPOrder,
   captureSpreedlyPPCPByTransaction,
   getSpreedlyPPCPTransaction,
   listSpreedlyPPCPVaultTokens,
@@ -845,7 +846,7 @@ router.post('/ppcp/orders/:orderId/capture', capturePPCPOrder);
  * @swagger
  * /api/v1/ppcp/spreedly/orders:
  *   post:
- *     description: (PPCP via Spreedly) Create a PayPal order through Spreedly's paypal_commerce_platform gateway. Spreedly calls PayPal server-side; the response id is the PayPal order id for the SDK's createOrder().
+ *     description: (PPCP via Spreedly) Create a PayPal order through Spreedly's paypal_commerce_platform gateway. Spreedly calls PayPal server-side; the response id is the PayPal order id, the only value the web SDK's createOrder() and the native PayPal / Venmo SDKs need. The web page sends payment_method_type and transaction_type; the iOS and Android demos send the native SDK fields (intent, funding_source, sdk_session, client_metadata_id, return_url, cancel_url), which go to Spreedly as paypal_commerce_platform gateway specific fields.
  *     tags: [PPCP]
  *     produces:
  *       - application/json
@@ -866,12 +867,42 @@ router.post('/ppcp/orders/:orderId/capture', capturePPCPOrder);
  *             redirect_url:
  *               type: string
  *               description: Where Spreedly sends the buyer after approval. Spreedly validates this itself and rejects anything that is not a public https URL, so a custom scheme comes back as errors.invalid_url. Defaults to this app's /ppcp/return/ page.
- *             callback_url:
+ *             payment_method_type:
  *               type: string
- *               description: Spreedly's offsite callback target. Defaults to this app's /api/v1/offsite-callback.
+ *               enum: [paypal, venmo]
+ *               description: Web page field. Ignored when funding_source is sent.
+ *             transaction_type:
+ *               type: string
+ *               enum: [authorize, purchase]
+ *               description: Web page field (default authorize). Ignored when intent is sent.
+ *             intent:
+ *               type: string
+ *               enum: [CAPTURE, AUTHORIZE]
+ *               description: Native SDK field. CAPTURE runs purchase.json, AUTHORIZE runs authorize.json (capture later via /capture). Wins over transaction_type.
+ *             funding_source:
+ *               type: string
+ *               enum: [PAYPAL, PAY_LATER, CREDIT, VENMO]
+ *               description: Native SDK field, trimmed and uppercased; anything else counts as absent. VENMO creates a venmo payment method and requires return_url and cancel_url. The others create a paypal payment method and send the funding_source GSF, which Spreedly maps to PayPal's payment_method_selected.
+ *             sdk_session:
+ *               type: boolean
+ *               description: True for orders from a native SDK. Sent as the sdk_session GSF (Spreedly leaves its own return URLs off the PayPal order), adds callback_url, and makes /capture finalize the order with Confirm.
+ *             client_metadata_id:
+ *               type: string
+ *               description: PayPal-Client-Metadata-Id from the SDK's device data collector. Sent as a GSF when it matches ^[A-Za-z0-9_-]{1,64}$, otherwise dropped without failing the order.
+ *             return_url:
+ *               type: string
+ *               description: The app's return URL, sent as a GSF (never as redirect_url). Required for Venmo, optional otherwise. Must be on PPCP_APP_RETURN_URLS (https entries match host and path; custom-scheme entries match on prefix) or an https page on this app, else 400.
+ *             cancel_url:
+ *               type: string
+ *               description: The app's cancel URL. Same rules as return_url.
+ *             store_in_vault:
+ *               type: boolean
+ *               description: Vault with purchase. Adds the vault GSF (store_in_vault ON_SUCCESS, usage_type MERCHANT), merged with the fields above.
  *     responses:
  *       200:
- *         description: Order created (id = PayPal order id, status = Spreedly transaction state)
+ *         description: Order created (id = PayPal order id, status = Spreedly transaction state, transaction_token = Spreedly transaction token for reconciliation)
+ *       400:
+ *         description: redirect_url not on this app, or return_url / cancel_url missing (Venmo) or not allowed. Spreedly is not called.
  *       500:
  *         description: Error creating order
  *       502:
@@ -883,7 +914,7 @@ router.post('/ppcp/spreedly/orders', purchaseRateLimit, createSpreedlyPPCPOrder)
  * @swagger
  * /api/v1/ppcp/spreedly/orders/{orderId}/capture:
  *   post:
- *     description: (PPCP via Spreedly) Capture the authorization Spreedly created when the buyer approved. The Spreedly transaction token is resolved server-side from the PayPal order id.
+ *     description: (PPCP via Spreedly) Finalize an approved order. The Spreedly transaction token is resolved server-side from the PayPal order id. For a native SDK order (sdk_session) still pending, calls Confirm (state Successful, setup_verification = order id), which runs the PayPal capture or authorize; then captures an authorization. A retried call is safe. Web popup orders are finalized by Spreedly's redirect leg and get 409 while pending.
  *     tags: [PPCP]
  *     produces:
  *       - application/json
@@ -895,15 +926,43 @@ router.post('/ppcp/spreedly/orders', purchaseRateLimit, createSpreedlyPPCPOrder)
  *         type: string
  *     responses:
  *       200:
- *         description: Transaction captured
+ *         description: Paid. { id, succeeded true, status, transaction_token, capture_id, payer, savedPaymentMethod }
  *       400:
  *         description: Invalid order id
  *       404:
- *         description: No Spreedly transaction for that order id
+ *         description: No Spreedly transaction for that order id, or not this visitor's
+ *       409:
+ *         description: Web popup order not approved yet
+ *       422:
+ *         description: Not paid. { error, succeeded false, refused, state, message }. refused true only when the transaction ended failed (a decline; the order is done). refused false for pending, gateway_processing_failed or anything unclear (keep the order for reconciliation).
  *       500:
  *         description: Error capturing transaction
  */
 router.post('/ppcp/spreedly/orders/:orderId/capture', captureSpreedlyPPCPOrder);
+
+/**
+ * @swagger
+ * /api/v1/ppcp/spreedly/orders/{orderId}/cancel:
+ *   post:
+ *     description: (PPCP via Spreedly) The buyer backed out of the app's PayPal / Venmo sheet. For a native SDK order still pending, calls Confirm with state Cancelled. Otherwise changes nothing and answers with the current state.
+ *     tags: [PPCP]
+ *     produces:
+ *       - application/json
+ *     parameters:
+ *       - name: orderId
+ *         description: PayPal order id (as returned by POST /ppcp/spreedly/orders)
+ *         in: path
+ *         required: true
+ *         type: string
+ *     responses:
+ *       200:
+ *         description: "{ id, cancelled, state, transaction_token }"
+ *       400:
+ *         description: Invalid order id
+ *       404:
+ *         description: No Spreedly transaction for that order id, or not this visitor's
+ */
+router.post('/ppcp/spreedly/orders/:orderId/cancel', cancelSpreedlyPPCPOrder);
 
 /**
  * @swagger
@@ -931,7 +990,7 @@ router.get('/ppcp/spreedly/orders/:orderId', getSpreedlyPPCPTransaction);
  * @swagger
  * /api/v1/ppcp/spreedly/vault/setup:
  *   post:
- *     description: (PPCP via Spreedly) Start vaulting a PayPal wallet without a payment. Creates an unvaulted paypal payment method, runs gateway verify, and returns the PayPal approval URL to send the buyer to. There is no PayPal setup token in this flow — Spreedly mints the approval session itself. Venmo has no verify path — use vault-with-purchase.
+ *     description: (PPCP via Spreedly) Start vaulting a PayPal wallet without a payment. Creates an unvaulted paypal payment method and runs gateway verify. Web - returns the PayPal approval URL to send the buyer to. Native SDK (sdk_session true) - returns setupToken (the verification's setup_verification) for the SDK's vault call; needs Spreedly Core to honour sdk_session on verify (Core item C1). Venmo has no vault (PayPal's Venmo SDK is one-time checkout only).
  *     tags: [PPCP]
  *     produces:
  *       - application/json
@@ -946,12 +1005,20 @@ router.get('/ppcp/spreedly/orders/:orderId', getSpreedlyPPCPTransaction);
  *             redirect_url:
  *               type: string
  *               description: Spreedly validates this and rejects anything that is not a public https URL. Defaults to this app's /ppcp/return/ page.
- *             callback_url:
+ *             sdk_session:
+ *               type: boolean
+ *               description: True from a native SDK. Sent as the sdk_session GSF on verify.json.
+ *             return_url:
  *               type: string
- *               description: Defaults to this app's /api/v1/offsite-callback.
+ *               description: Optional app return URL for the setup token, sent as a GSF. Same allowlist as POST /ppcp/spreedly/orders.
+ *             cancel_url:
+ *               type: string
+ *               description: Optional app cancel URL. Same rules as return_url.
  *     responses:
  *       200:
- *         description: Pending OffsiteVerification with checkout_url and transaction_token
+ *         description: "Web - pending OffsiteVerification with checkout_url and transaction_token. Native SDK - { setupToken, transaction_token, state }"
+ *       400:
+ *         description: redirect_url, return_url or cancel_url not allowed
  *       500:
  *         description: Error starting the verification
  *       502:
@@ -963,7 +1030,7 @@ router.post('/ppcp/spreedly/vault/setup', purchaseRateLimit, createSpreedlyPPCPV
  * @swagger
  * /api/v1/ppcp/spreedly/vault/complete:
  *   post:
- *     description: (PPCP via Spreedly) Record a verification the buyer already approved. Spreedly finalizes on its own redirect leg before landing the buyer on redirect_url, so this only reads the transaction back and files the vaulted payment method.
+ *     description: (PPCP via Spreedly) Record a vaulted wallet. Web (transactionToken) - Spreedly finalized on its own redirect leg, so this reads the transaction back and files the vaulted payment method. Native SDK (vaultSetupToken) - confirms the pending verification (state Successful, setup_verification = setup token), then files the payment method's vault#… reference.
  *     tags: [PPCP]
  *     produces:
  *       - application/json
@@ -973,18 +1040,24 @@ router.post('/ppcp/spreedly/vault/setup', purchaseRateLimit, createSpreedlyPPCPV
  *         required: true
  *         schema:
  *           type: object
- *           required: [transactionToken]
  *           properties:
  *             transactionToken:
  *               type: string
- *               description: The Spreedly transaction token, from ?transaction_token on the return URL.
+ *               description: Web - the Spreedly transaction token, from ?transaction_token on the return URL.
+ *             vaultSetupToken:
+ *               type: string
+ *               description: Native SDK - the setupToken from POST /ppcp/spreedly/vault/setup.
  *     responses:
  *       200:
  *         description: Vaulted; the payment method keeps type paypal and gains reference vault#<id>
  *       400:
- *         description: transactionToken missing
+ *         description: Neither token sent, or a malformed one
+ *       404:
+ *         description: Unknown token, or not this visitor's
+ *       422:
+ *         description: Native SDK - not vaulted. { error, succeeded false, refused, state }, same refused rule as capture.
  *       502:
- *         description: Verification did not succeed
+ *         description: Web - verification did not succeed
  */
 router.post('/ppcp/spreedly/vault/complete', completeSpreedlyPPCPVaultSetup);
 

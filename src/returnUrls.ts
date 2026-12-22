@@ -1,4 +1,4 @@
-import config from './config';
+import config, { FORBIDDEN_RETURN_URL_SCHEMES } from './config';
 
 const MAX_URL_LENGTH = 2048;
 
@@ -32,4 +32,39 @@ export const checkRedirectUrl = (value: unknown, fallbackPath: string): Redirect
 
 export const INVALID_REDIRECT_URL = {
   error: 'redirect_url must be a page on this app',
+};
+
+type AppReturnUrlCheck = { ok: true; url: string | undefined } | { ok: false };
+
+// A return_url / cancel_url from a mobile app (PPCP). Absent: ok with no URL. Present: it must be on
+// PPCP_APP_RETURN_URLS, or an https page on one of this app's origins. Passed on exactly as received.
+export const checkAppReturnUrl = (value: unknown): AppReturnUrlCheck => {
+  if (value === undefined || value === null || value === '') return { ok: true, url: undefined };
+  if (typeof value !== 'string' || value.length > MAX_URL_LENGTH) return { ok: false };
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return { ok: false };
+  }
+  if (url.username || url.password || FORBIDDEN_RETURN_URL_SCHEMES.has(url.protocol)) {
+    return { ok: false };
+  }
+  const allowlist = config.ppcpAppReturnUrls;
+  if (url.protocol === 'https:') {
+    if (config.appOrigins.has(url.origin)) return { ok: true, url: value };
+    const host = url.host.toLowerCase();
+    const matches = allowlist.some(
+      e => e.kind === 'https' && e.host === host && e.pathname === url.pathname
+    );
+    return matches ? { ok: true, url: value } : { ok: false };
+  }
+  const lower = value.toLowerCase();
+  const matches = allowlist.some(e => e.kind === 'scheme' && lower.startsWith(e.prefix));
+  return matches ? { ok: true, url: value } : { ok: false };
+};
+
+export const INVALID_APP_RETURN_URL = {
+  error:
+    "return_url and cancel_url must be one of the demo apps' registered return URLs or an https page on this app",
 };

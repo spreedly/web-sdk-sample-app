@@ -20,6 +20,7 @@ the [Integration Guide](./INTEGRATION_GUIDE.md).
 - [Validation](#validation)
 - [What the SDK sends to PayPal](#what-the-sdk-sends-to-paypal)
 - [`flow: 'vault'` — the full behaviour difference](#flow-vault--the-full-behaviour-difference)
+- [Sample backend routes for the native mobile SDKs](#sample-backend-routes-for-the-native-mobile-sdks)
 
 ---
 
@@ -881,6 +882,63 @@ argument is the unresolved promise from your `createOrder` or `createVaultSetupT
    than returning a result to the page.
 9. Because of 8, `onPaymentResult` only ever sees `'Cancelled'` and `'Failed'`. Success is handled
    by the return page your `redirect_url` points at.
+
+---
+
+## Sample backend routes for the native mobile SDKs
+
+The iOS and Android demo apps (PayPal Mobile SDK 3.2.0) use the sample backend's
+`/api/v1/ppcp/spreedly/*` routes, the same ones the web page uses. Every PayPal call goes through
+Spreedly's `paypal_commerce_platform` gateway. Walkthrough:
+[Integration Guide — Native mobile SDKs](./INTEGRATION_GUIDE.md#native-mobile-sdks).
+
+### `POST /api/v1/ppcp/spreedly/orders`
+
+| Field | Handling |
+|---|---|
+| `intent` | `CAPTURE` → `purchase.json`, `AUTHORIZE` → `authorize.json`. Wins over the web page's `transaction_type` (default `authorize`). |
+| `funding_source` | `PAYPAL`, `PAY_LATER`, `CREDIT`, `VENMO` (trimmed, uppercased; anything else counts as absent). `VENMO` creates a `venmo` payment method and sends no `funding_source` GSF. The others create a `paypal` payment method and send the `funding_source` GSF, which Spreedly maps to PayPal's `payment_method_selected`. Wins over the web page's `payment_method_type`. |
+| `sdk_session` | `true` → GSF `sdk_session: true`, plus `callback_url`. Makes `/capture` finalize with Confirm. |
+| `client_metadata_id` | GSF when it matches `^[A-Za-z0-9_-]{1,64}$`; dropped silently otherwise. |
+| `return_url`, `cancel_url` | GSFs, never `redirect_url`. Required for Venmo, optional otherwise. Must be on `PPCP_APP_RETURN_URLS` or an https page on this app, else `400`. |
+| `store_in_vault` | Adds GSF `vault: { store_in_vault: "ON_SUCCESS", usage_type: "MERCHANT" }`, merged with the fields above. |
+
+`redirect_url` stays this app's `/ppcp/return/` page. Response:
+`{ id, status, transaction_token, payment_method_type, transaction_type, checkout_url }`. `id` is the
+PayPal order id.
+
+### `POST /api/v1/ppcp/spreedly/orders/{orderId}/capture`
+
+For a native SDK order still `pending`, calls
+`confirm.json` with `{ "state": "Successful", "setup_verification": "<orderId>" }`, reads the
+transaction again, then captures an authorization. A retried call is safe: Confirm only runs on a
+`pending` transaction, and a capture that already succeeded is answered from the stored capture.
+
+| Outcome | HTTP | Body |
+|---|---|---|
+| Paid | `200` | `{ id, succeeded: true, status, transaction_token, capture_id, payer, savedPaymentMethod }` |
+| Declined (transaction or capture ended `failed`) | `422` | `{ error, succeeded: false, refused: true, state, message }` |
+| Not finished or unclear (`pending`, `gateway_processing_failed`, anything else) | `422` | `{ error, succeeded: false, refused: false, state, message }` |
+| Unknown order, or another visitor's | `404` | `{ error }` |
+| Web popup order not approved yet | `409` | unchanged |
+
+`refused: true` means the order is done. `refused: false` means keep it for reconciliation.
+
+### `POST /api/v1/ppcp/spreedly/orders/{orderId}/cancel`
+
+Confirms `{ "state": "Cancelled" }` for a native SDK order still `pending`. Always `200` for a known
+order: `{ id, cancelled, state, transaction_token }`. `404` for an unknown one.
+
+### `POST /api/v1/ppcp/spreedly/vault/setup` and `/vault/complete`
+
+- Setup with `{ sdk_session: true, return_url?, cancel_url? }` runs `verify.json` with those GSFs and
+  answers `{ setupToken, transaction_token, state }` (`setupToken` = `setup_verification`). Needs Core
+  to honour `sdk_session` on `verify`.
+- Complete with `{ vaultSetupToken }` confirms the pending verification
+  (`Successful`, `setup_verification` = the setup token) and answers
+  `{ status: "SUCCESS", transaction_token, label, reference, payment_method_type, storage_state }`.
+  Not vaulted: `422` with the same `refused` rule. Unknown or another visitor's token: `404`.
+- Web requests (no `sdk_session`, `{ transactionToken }` on complete) keep their behaviour.
 
 ---
 

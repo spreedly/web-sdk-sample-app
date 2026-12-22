@@ -15,6 +15,58 @@ const SDK_HOSTS = new Set(['core.spreedly.com', 'core-test.spreedly.com']);
 
 export const isSdkHost = (hostname: string): boolean => SDK_HOSTS.has(hostname);
 
+// PPCP_APP_RETURN_URLS: the mobile demo apps' return URLs a PPCP order or vault setup may forward as
+// return_url / cancel_url. Comma-separated. An https entry matches the exact host and path (the
+// query may vary). A custom-scheme entry (scheme://...) matches on prefix.
+export type AppReturnUrlEntry =
+  | { kind: 'https'; host: string; pathname: string }
+  | { kind: 'scheme'; prefix: string };
+
+// Schemes never allowed as an app return URL, in the env or from a caller.
+export const FORBIDDEN_RETURN_URL_SCHEMES: ReadonlySet<string> = new Set([
+  'http:',
+  'javascript:',
+  'data:',
+  'file:',
+  'blob:',
+  'vbscript:',
+  'about:',
+  'ftp:',
+  'ws:',
+  'wss:',
+]);
+
+const CUSTOM_SCHEME_ENTRY = /^[a-z][a-z0-9+.-]*:\/\/\S*$/i;
+
+// Bad entries are logged and skipped rather than thrown: this app is also the SDK's tokenization
+// proxy, and a typo here must not stop it.
+const resolveAppReturnUrls = (raw: string | undefined): AppReturnUrlEntry[] => {
+  const entries: AppReturnUrlEntry[] = [];
+  for (const part of (raw || '').split(',')) {
+    const candidate = part.trim();
+    if (!candidate) continue;
+    let url: URL;
+    try {
+      url = new URL(candidate);
+    } catch {
+      console.warn(`PPCP_APP_RETURN_URLS: skipping "${candidate}" (not a URL)`);
+      continue;
+    }
+    if (url.username || url.password || FORBIDDEN_RETURN_URL_SCHEMES.has(url.protocol)) {
+      console.warn(`PPCP_APP_RETURN_URLS: skipping "${candidate}" (scheme or credentials not allowed)`);
+      continue;
+    }
+    if (url.protocol === 'https:') {
+      entries.push({ kind: 'https', host: url.host.toLowerCase(), pathname: url.pathname });
+    } else if (CUSTOM_SCHEME_ENTRY.test(candidate)) {
+      entries.push({ kind: 'scheme', prefix: candidate.toLowerCase() });
+    } else {
+      console.warn(`PPCP_APP_RETURN_URLS: skipping "${candidate}" (expected https://… or scheme://…)`);
+    }
+  }
+  return entries;
+};
+
 const resolvePublicAppOrigin = (): string => {
   const raw = process.env.PUBLIC_APP_ORIGIN;
   if (!raw) throw new Error('PUBLIC_APP_ORIGIN is required');
@@ -275,6 +327,8 @@ interface Config {
   paypalApiBaseUrl: string;
   // PPCP via Spreedly's paypal_commerce_platform gateway (the production path).
   ppcpGatewayToken: string;
+  // The mobile demo apps' return URLs (PPCP_APP_RETURN_URLS).
+  ppcpAppReturnUrls: readonly AppReturnUrlEntry[];
   pazeCertificateToken: string;
   pazeClientId: string;
   pazeClientName: string;
@@ -336,6 +390,8 @@ const config: Config = {
     process.env.PAYPAL_API_BASE_URL_NEW || 'https://api-m.sandbox.paypal.com',
   // PPCP gateway — see ppcp/integration-plan/14-spreedly-pivot-plan.md §7Z
   ppcpGatewayToken: process.env.PPCP_GATEWAY_TOKEN_NEW || '',
+  // Unsuffixed, like the Paze and Apple Pay vars.
+  ppcpAppReturnUrls: resolveAppReturnUrls(process.env.PPCP_APP_RETURN_URLS),
   pazeCertificateToken: process.env.PAZE_CERTIFICATE_TOKEN || '',
   pazeClientId: process.env.PAZE_CLIENT_ID || '',
   pazeClientName: process.env.PAZE_CLIENT_NAME || '',
