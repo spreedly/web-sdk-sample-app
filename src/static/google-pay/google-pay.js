@@ -510,8 +510,7 @@ function mountExpressCheckout() {
   if (typeof checkout.setGooglePayTransactionInfo !== 'function') {
     checkout = null;
     setStatus(
-      'This Express Checkout build has no googlePay option yet. Run checkout-web-sdk locally — ' +
-      'see docs/google-pay/DEMO_GUIDE.md.',
+      'This Express Checkout build has no googlePay option. Use Spreedly Web SDK 1.11.0 or later.',
       'error'
     );
     return;
@@ -962,8 +961,7 @@ function init() {
     }
     if (typeof window.SpreedlyGooglePay === 'undefined') {
       showFatal(
-        'SpreedlyGooglePay is not in this SDK build yet. Run checkout-web-sdk locally (npm run dev) ' +
-        'and enable the local-SDK block in shared/utils.js — see docs/google-pay/DEMO_GUIDE.md.'
+        'SpreedlyGooglePay is not in this SDK build. Use Spreedly Web SDK 1.11.0 or later.'
       );
       return;
     }
