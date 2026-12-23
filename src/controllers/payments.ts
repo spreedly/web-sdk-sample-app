@@ -2,6 +2,7 @@ import axios, { AxiosError } from 'axios';
 import { createHash, timingSafeEqual } from 'crypto';
 import { Request, Response } from 'express';
 import { UserAgentAugmentedRequest } from 'express-useragent'
+import { MAX_PURCHASE_CENTS } from '../cashAppPay/purchase';
 import config from '../config';
 import { core, INVALID_TOKEN, isSpreedlyToken, sendCoreError } from '../coreClient';
 import { publicPaymentMethod } from '../publicTransaction';
@@ -9,12 +10,17 @@ import { checkRedirectUrl, INVALID_REDIRECT_URL, serverCallbackUrl } from '../re
 
 const OFFSITE_RETURN_PAGE = '/offsite-payments/handle_redirect.html';
 
+// The origin the mobile app sends for Afterpay's in-app checkout. Any other value is refused.
+export const AFTERPAY_POPUP_ORIGINS: readonly string[] = ['https://static.afterpay.com'];
+
 const getGatewayKey = (gateway: string = 'spreedly') => {
   switch (gateway) {
     case 'paypal':
       return config.paypalGatewayToken;
     case 'ebanx':
       return config.ebanxGatewayToken;
+    case 'afterpay':
+      return config.afterpayGatewayToken;
     case 'stripe':
       return config.stripeGatewayToken;
     case 'braintree':
@@ -363,6 +369,70 @@ export const getTransaction = async (req: Request, res: Response): Promise<void>
   }
   try {
     const response = await core.get(`/v1/transactions/${encodeURIComponent(transactionToken)}.json`);
+    // Tells the return page not to offer a second capture.
+    res.json(
+      capturedPurchases.has(transactionToken)
+        ? { ...response.data, capture_sent: true }
+        : response.data
+    );
+  } catch (error) {
+    sendCoreError(error, res);
+  }
+};
+
+// Capture each purchase only once. In your app, store this with the order: this list is kept in
+// memory and is cleared when the server restarts.
+const capturedPurchases = new Set<string>();
+
+const ALREADY_CAPTURED = { error: 'A capture was already sent for this purchase.' };
+
+// True when Spreedly refused the request, so nothing was captured. After a timeout or a server
+// error the outcome is unknown.
+const wasRefused = (error: unknown): boolean =>
+  axios.isAxiosError(error) && !!error.response && error.response.status < 500;
+
+const NOT_AFTERPAY = { error: 'Only transactions on the Afterpay gateway can be captured here' };
+
+// A declined capture is a 422 that still carries the capture transaction.
+export const captureAfterpayTransaction = async (req: Request, res: Response): Promise<void> => {
+  const transactionToken = req.params.transactionToken;
+  if (!isSpreedlyToken(transactionToken)) {
+    res.status(400).json(INVALID_TOKEN);
+    return;
+  }
+  if (!config.afterpayGatewayToken) {
+    res.status(503).json({ error: 'Gateway token for "afterpay" is not configured on the server.' });
+    return;
+  }
+
+  try {
+    const purchase = await core.get(`/v1/transactions/${encodeURIComponent(transactionToken)}.json`);
+    if (purchase.data?.transaction?.gateway_token !== config.afterpayGatewayToken) {
+      res.status(400).json(NOT_AFTERPAY);
+      return;
+    }
+
+    if (capturedPurchases.has(transactionToken)) {
+      res.status(409).json(ALREADY_CAPTURED);
+      return;
+    }
+    // Recorded before the call, so two requests at the same time can't both capture.
+    capturedPurchases.add(transactionToken);
+
+    let response;
+    try {
+      response = await core.post(
+        `/v1/transactions/${encodeURIComponent(transactionToken)}/capture.json`,
+        {}
+      );
+    } catch (error) {
+      if (wasRefused(error)) capturedPurchases.delete(transactionToken);
+      throw error;
+    }
+    const capture = response.data?.transaction;
+    if (!capture?.succeeded && !['pending', 'processing'].includes(capture?.state)) {
+      capturedPurchases.delete(transactionToken);
+    }
     res.json(response.data);
   } catch (error) {
     sendCoreError(error, res);
@@ -421,10 +491,9 @@ export const createStripeAPMPurchase = async (req: Request, res: Response): Prom
   }
 };
 
-// EBANX offsite purchase. The page sends { gateway, transaction: { ... } }; only the fields
-// below reach Spreedly.
+// Offsite purchase for EBANX and Afterpay. The page sends { gateway, transaction: { ... } }; only
+// the fields below reach Spreedly.
 export const createPurchase = async (req: Request, res: Response): Promise<void> => {
-  const gateway_key = getGatewayKey(req.body.gateway || 'spreedly');
   const { payment_method_token, amount, currency_code, redirect_url } = req.body.transaction || {};
 
   const redirect = checkRedirectUrl(redirect_url, OFFSITE_RETURN_PAGE);
@@ -433,7 +502,34 @@ export const createPurchase = async (req: Request, res: Response): Promise<void>
     return;
   }
 
-  const body = {
+  if (req.body.gateway === 'afterpay') {
+    if (!Number.isInteger(amount) || amount < 1 || amount > MAX_PURCHASE_CENTS) {
+      res.status(422).json({
+        error: `amount must be a whole number of cents from 1 to ${MAX_PURCHASE_CENTS}`,
+      });
+      return;
+    }
+    if (currency_code !== 'USD') {
+      res.status(422).json({ error: 'Afterpay purchases must be in USD' });
+      return;
+    }
+  }
+
+  const popupOriginUrl = req.body.transaction?.gateway_specific_fields?.afterpay?.popup_origin_url;
+  if (popupOriginUrl !== undefined && !AFTERPAY_POPUP_ORIGINS.includes(popupOriginUrl)) {
+    res.status(400).json({ error: 'popup_origin_url must be an allowed origin' });
+    return;
+  }
+
+  const gateway_key = getGatewayKey(req.body.gateway || 'spreedly');
+  if (!gateway_key) {
+    res.status(503).json({
+      error: `Gateway token for "${req.body.gateway || 'spreedly'}" is not configured on the server.`,
+    });
+    return;
+  }
+
+  const body: { transaction: Record<string, unknown> } = {
     transaction: {
       payment_method_token,
       amount,
@@ -442,6 +538,10 @@ export const createPurchase = async (req: Request, res: Response): Promise<void>
       callback_url: serverCallbackUrl(),
     },
   };
+
+  if (popupOriginUrl !== undefined) {
+    body.transaction.gateway_specific_fields = { afterpay: { popup_origin_url: popupOriginUrl } };
+  }
 
   try {
     const response = await core.post(`/v1/gateways/${gateway_key}/purchase.json`, body);

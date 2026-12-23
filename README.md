@@ -276,6 +276,7 @@ This sample app demonstrates the following payment flows:
 | **Purchase with 3DS (Gateway Specific)** | Purchase with gateway-managed 3D Secure                                                                     | [3DS Gateway Specific Guide](./docs/three-ds/gateway-specific/INTEGRATION_GUIDE.md)                                                                                |
 | **Offsite Payments**                     | PayPal, PIX, Boleto via transparent redirect or API                                                         | [General Offsite Guide](./docs/offsite-payments/general/INTEGRATION_GUIDE.md)                                                                                      |
 | **Braintree APM**                        | PayPal and Venmo via Braintree                                                                              | [Braintree Guide](./docs/offsite-payments/braintree/INTEGRATION_GUIDE.md)                                                                                          |
+| **Afterpay** | Buy now, pay later with `SpreedlyAfterpay` (Afterpay button and messaging) | [Afterpay Guide](./docs/offsite-payments/afterpay/INTEGRATION_GUIDE.md) |
 | **Stripe APM**                           | iDEAL, Bancontact, SEPA via Stripe                                                                          | [Stripe APM Guide](./docs/offsite-payments/stripe-apm/INTEGRATION_GUIDE.md)                                                                                        |
 | **Paze Digital Wallet**                  | Paze popup checkout and `securedPayload` payment method                                                     | [Paze Guide](./docs/paze/INTEGRATION_GUIDE.md), [Paze API Reference](./docs/paze/API_REFERENCE.md)                                                                 |
 | **ACH Bank Account**                     | Tokenize a bank account and run a purchase: `SpreedlyACHFields` (Hosted Fields) or the prebuilt `SpreedlyACHForm` (Express Checkout) | [ACH Overview](./docs/ach-payments/OVERVIEW.md), [ACH Hosted Fields Guide](./docs/ach-payments/ach-hosted-fields/INTEGRATION_GUIDE.md), [ACH Form Guide](./docs/ach-payments/ach-form/INTEGRATION_GUIDE.md) |
@@ -369,6 +370,15 @@ npm run start
 ```
 
 1. Open `http://localhost:3000` in your browser.
+
+To try Afterpay (`afterpay/`), also set these in `.env`:
+
+| Variable | Description |
+|----------|-------------|
+| `AFTERPAY_GATEWAY_TOKEN_NEW` | Token of your Spreedly Afterpay gateway. Required for purchases. |
+| `AFTERPAY_MERCHANT_ID`, `AFTERPAY_SECRET_KEY` | Your Afterpay API credentials, the same ones your Spreedly Afterpay gateway uses. Used only on the server, to read your Afterpay settings. Without them the page shows a standard installment message. |
+| `AFTERPAY_ENVIRONMENT` | `sandbox` (default) or `production`, matching those credentials. |
+| `AFTERPAY_PLACEMENT_ID_PRODUCT` | Optional. Your Product placement ID from Afterpay's Business Hub (On-Site Messaging). |
 
 
 

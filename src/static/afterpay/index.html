@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Afterpay | Spreedly Web SDK Demo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../shared/styles.css">
+  <script src="/vendor/axios.min.js"></script>
+  <style>
+    .amount-display {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 1.5rem;
+      font-weight: 600;
+      color: var(--color-gray-900);
+    }
+
+    .amount-input {
+      font-size: 1.5rem;
+      font-weight: 600;
+      border: none;
+      background: transparent;
+      width: 140px;
+      color: var(--color-gray-900);
+    }
+
+    .amount-input:focus {
+      outline: none;
+    }
+
+    .currency-label {
+      padding: 0.25rem 0.5rem;
+      border: 1px solid var(--color-gray-300);
+      border-radius: 6px;
+      font-size: 0.875rem;
+      background: var(--color-gray-100);
+      color: var(--color-gray-600);
+    }
+
+    /* Button type and color pickers: a chevron with room on the right, like the text inputs. */
+    #spreedly-afterpay-card select.form-input {
+      appearance: none;
+      -webkit-appearance: none;
+      padding-right: 2.75rem;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%236b7280' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7.5l5 5 5-5'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 1rem center;
+      background-size: 1rem;
+      cursor: pointer;
+    }
+
+    #spreedly-afterpay-card select.form-input:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+
+    .section-title {
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--color-gray-700);
+      margin-bottom: 1rem;
+    }
+
+  </style>
+</head>
+<body>
+  <div class="page-wrapper">
+    <!-- Header -->
+    <header class="header">
+      <div class="container header-inner">
+        <a href="../index.html" class="logo">
+          <span class="logo-icon">S</span>
+          Spreedly Web SDK
+        </a>
+        <span class="nav-badge">Afterpay</span>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main">
+      <div class="container">
+        <div class="tokenize-layout">
+          <!-- Left Column - Payment Flow -->
+          <div class="tokenize-form">
+            <a href="../index.html" class="back-link">
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
+              </svg>
+              Back
+            </a>
+
+            <h1 class="mb-2">Afterpay</h1>
+            <p class="mb-6" style="color: var(--color-gray-500);">
+              Buy now, pay later. <code>SpreedlyAfterpay</code> draws the Afterpay button and On-Site Messaging; a click creates the Afterpay payment method and sends the customer to Afterpay to approve.
+            </p>
+
+            <!-- Loading State -->
+            <div id="loading-state" class="card" style="text-align: center; padding: 3rem;">
+              <div class="loading">
+                <span class="spinner"></span>
+                <span>Loading SDK...</span>
+              </div>
+            </div>
+
+            <!-- Main Payment Section -->
+            <div id="payment-section" class="hidden">
+              <!-- Customer -->
+              <div class="card" style="margin-bottom: 1.5rem;">
+                <div class="section-title">Customer</div>
+                <div class="form-group">
+                  <label class="form-label" for="full-name-input">Full name</label>
+                  <input type="text" id="full-name-input" class="form-input" value="Jane Afterpay" autocomplete="name">
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="email-input">Email</label>
+                  <input type="email" id="email-input" class="form-input" value="jane.afterpay@example.com" autocomplete="email">
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label class="form-label" for="country-input">Country</label>
+                  <input type="text" id="country-input" class="form-input" value="US" readonly>
+                </div>
+              </div>
+
+              <!-- Amount -->
+              <div class="card" style="margin-bottom: 1.5rem;">
+                <label class="form-label" for="amount-input" style="margin-bottom: 0.75rem;">Purchase Amount</label>
+                <div class="amount-display">
+                  <span>$</span>
+                  <input type="number" id="amount-input" class="amount-input" value="50.00" step="0.01" min="0.01">
+                  <span class="currency-label">USD</span>
+                </div>
+              </div>
+
+              <!-- Afterpay button + messaging owned by the SDK (SpreedlyAfterpay) -->
+              <div class="card" id="spreedly-afterpay-card" style="margin-bottom: 1.5rem;">
+                <div class="section-title">Afterpay button and messaging</div>
+                <p style="font-size: 0.875rem; color: var(--color-gray-600); line-height: 1.6; margin-bottom: 1rem;">
+                  Afterpay's message shows your customer how this order can be split into interest-free
+                  payments. Click the Afterpay button to pay.
+                </p>
+                <div style="display: flex; gap: 0.75rem; margin-bottom: 1rem;">
+                  <div class="form-group" style="flex: 1; margin-bottom: 0;">
+                    <label class="form-label" for="spreedly-afterpay-button-type">Button type</label>
+                    <select id="spreedly-afterpay-button-type" class="form-input">
+                      <option value="checkout" selected>Checkout with</option>
+                      <option value="continue">Continue with</option>
+                      <option value="pay">Pay with</option>
+                      <option value="buy">Buy with</option>
+                    </select>
+                  </div>
+                  <div class="form-group" style="flex: 1; margin-bottom: 0;">
+                    <label class="form-label" for="spreedly-afterpay-button-color">Button color</label>
+                    <select id="spreedly-afterpay-button-color" class="form-input">
+                      <option value="black" selected>Black</option>
+                      <option value="green">Green</option>
+                    </select>
+                  </div>
+                </div>
+                <div id="spreedly-afterpay-messaging" style="min-height: 2rem; margin-bottom: 0.25rem;"></div>
+                <div id="spreedly-afterpay-messaging-source" style="font-size: 0.8125rem; color: var(--color-gray-500); margin-bottom: 1rem;"></div>
+                <div id="spreedly-afterpay-button" style="margin-bottom: 1rem;"></div>
+                <div id="spreedly-afterpay-status" class="status-message"></div>
+              </div>
+
+            </div>
+
+            <!-- Error State -->
+            <div id="error-state" class="card hidden" style="border-top: 4px solid var(--color-error);">
+              <h3 style="color: var(--color-error); margin-bottom: 1rem;">Error</h3>
+              <p id="error-message" style="color: var(--color-gray-600);"></p>
+              <button onclick="window.location.reload()" class="btn btn-secondary" style="margin-top: 1rem;">
+                Try Again
+              </button>
+            </div>
+          </div>
+
+          <!-- Right Column - Information -->
+          <div class="config-panel" id="config-panel">
+            <div class="config-section">
+              <div class="config-section-title">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
+                </svg>
+                About this flow
+              </div>
+              <p style="font-size: 0.875rem; color: var(--color-gray-600); line-height: 1.6; margin-bottom: 0.75rem;">
+                The Spreedly SDK adds the Afterpay checkout button and Afterpay's installment messaging
+                ("or 4 interest-free payments of…") to your page, so you don't build either yourself.
+                Your customer approves the payment on Afterpay's checkout and comes back to your site.
+              </p>
+              <p style="font-size: 0.875rem; color: var(--color-gray-600); line-height: 1.6;">
+                Your backend provides two things: your Afterpay settings (merchant identifier, currency and
+                order limits), which it reads from Afterpay with your Afterpay credentials, and the purchase
+                when the customer clicks the button. Your Afterpay credentials stay on your server.
+              </p>
+            </div>
+
+            <div class="config-section">
+              <div class="config-section-title">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 12h16.5m-16.5 3.75h16.5M3.75 19.5h16.5M5.625 4.5h12.75a1.875 1.875 0 0 1 0 3.75H5.625a1.875 1.875 0 0 1 0-3.75Z" />
+                </svg>
+                Flow Steps
+              </div>
+              <ol style="font-size: 0.875rem; color: var(--color-gray-600); padding-left: 1.25rem; line-height: 1.8;">
+                <li>Your page loads the Spreedly SDK with your Afterpay gateway and the order amount</li>
+                <li>The SDK asks your backend for your Afterpay settings</li>
+                <li>The SDK shows Afterpay's messaging and the Afterpay button (the button is hidden when the amount is outside your Afterpay limits)</li>
+                <li>Your customer clicks the Afterpay button</li>
+                <li>The SDK creates the Afterpay payment method and your backend creates the purchase</li>
+                <li>The SDK sends your customer to Afterpay to approve the payment</li>
+                <li>Your customer returns to your site, where you show the result and capture the payment</li>
+              </ol>
+            </div>
+
+            <!-- Debug Panel -->
+            <details class="config-section" style="font-size: 0.75rem;">
+              <summary style="cursor: pointer; font-weight: 500; color: var(--color-gray-600);">
+                Debug Information
+              </summary>
+              <div class="mt-3" style="font-family: var(--font-mono); color: var(--color-gray-500); word-break: break-all;">
+                <div class="mb-2"><strong>Environment Key:</strong> <span id="debug-env-key">—</span></div>
+                <div class="mb-2"><strong>Status:</strong> <span id="debug-status">Initializing...</span></div>
+              </div>
+            </details>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="footer">
+      <div class="container footer-inner">
+        <span>Spreedly Web SDK Demo</span>
+        <div class="footer-links">
+          <a href="https://spreedly.com" target="_blank">Spreedly</a>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Scripts -->
+  <script src="../shared/utils.js"></script>
+  <script src="./afterpay-spreedly.js"></script>
+</body>
+</html>

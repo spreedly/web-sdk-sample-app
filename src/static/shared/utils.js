@@ -394,6 +394,19 @@ async function getTransactionStatus(transactionToken) {
   }
 }
 
+// A declined capture is a 422 that still carries the capture transaction, so return it.
+async function captureAfterpayTransaction(transactionToken) {
+  try {
+    const response = await axios.post(`${API_BASE_URL}/transactions/${transactionToken}/capture`, {});
+    return response.data;
+  } catch (error) {
+    if (error.response?.status === 422 && error.response.data?.transaction) {
+      return error.response.data;
+    }
+    throw error;
+  }
+}
+
 // HTML-escape a value so it can be safely interpolated into innerHTML strings.
 // Use this on any value that originated from an API response (gateway-controlled
 // fields, error messages, transaction details) before it is templated into HTML.
@@ -456,6 +469,7 @@ window.SpreedlyUtils = {
   // Offsite Payments
   createOffsitePurchase,
   getTransactionStatus,
+  captureAfterpayTransaction,
 
   // ACH Payments
   createAchPurchase,

@@ -25,6 +25,10 @@ Spreedly supports multiple offsite payment integrations. This document helps you
 
 📖 See: [General Offsite Integration Guide](./general/INTEGRATION_GUIDE.md)
 
+**Afterpay** (buy now, pay later) has its own page and SDK class, `SpreedlyAfterpay`, which shows the Afterpay button and Afterpay's installment messaging.
+
+📖 See: [Afterpay Integration Guide](./afterpay/INTEGRATION_GUIDE.md)
+
 ---
 
 ## 2. Braintree APM (PayPal & Venmo)
