@@ -502,9 +502,10 @@ export const TEST_DATA = {
   // by default) has no SpreedlyApplePay yet. The button tests skip on it.
   APPLE_PAY_NO_BUILD_MESSAGE: 'has no SpreedlyApplePay',
   APPLE_PAY_LOCALE_FRENCH: 'fr-FR',
-  // Where the Express Checkout card form sends the card when the shopper pays. The SDK sends it to the
-  // Spreedly host it was built for: core-test for the staging SDK, core for the production SDK.
-  APPLE_PAY_TOKENIZE_URL: (coreOrigin: string) => `${coreOrigin}/v1/payment_methods/restricted.json?from=iframe`,
+  // Where the Express Checkout card form sends the card when the shopper pays, without the query
+  // string. The SDK sends it to the Spreedly host it was built for: core-test for the staging SDK, core
+  // for the production SDK.
+  APPLE_PAY_TOKENIZE_URL: (coreOrigin: string) => `${coreOrigin}/v1/payment_methods/restricted.json`,
   APPLE_PAY_CORE_TEST_ORIGIN: 'https://core-test.spreedly.com',
   APPLE_PAY_CORE_ORIGIN: 'https://core.spreedly.com',
   // The line of shared/utils.js the server rewrites from SDK_BASE_URL: it names the staging SDK host.
