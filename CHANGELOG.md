@@ -5,6 +5,24 @@ All notable changes to the Spreedly Web SDK will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.15.0] - 2026-12-23
+
+### Added
+
+- **Afterpay (`SpreedlyAfterpay`)**: show Afterpay's checkout button and On-Site Messaging without building either, in both the Hosted Fields and Express Checkout bundles.
+  - `await SpreedlyAfterpay.load(config)` resolves with an instance. With Hosted Fields, the Afterpay code is downloaded as `afterpay.js` from the same place as `index.js` the first time it's used.
+  - `getAfterpayConfig` returns your Afterpay settings from your backend, which reads them from Afterpay's `GET /v2/configuration` with your Afterpay credentials: `{ environment, mpid, currency, minAmount?, maxAmount?, placementIds? }` (`AfterpayMerchantConfig`).
+  - `mountButton(containerId, { getCustomer, createCheckout?, buttonType?, buttonColor? })` shows Afterpay's official button: `buttonType` `'checkout'` (default), `'continue'`, `'pay'` or `'buy'`; `buttonColor` `'black'` (default) or `'green'`. A click creates the `afterpay` payment method, calls `createCheckout(token)` and redirects to the `checkout_url` it returns. The button stays busy while the customer is sent to Afterpay; `resetButton()` makes it clickable again when you create the purchase yourself and that fails.
+  - `mountMessaging(containerId, { pageType })` shows Afterpay's messaging on product pages (`pageType: 'product'`).
+  - USD accounts only: Afterpay hosts button artwork for the US only, so other currencies resolve `CURRENCY_NOT_SUPPORTED`. The button is also hidden outside your Afterpay limits. `setAmount()` keeps the button and messaging current.
+  - Without your Afterpay settings, the button still works and the messaging is a standard installment line. If Afterpay's button image can't load, the button is hidden (`BUTTON_IMAGE_FAILED`).
+  - Callbacks that don't answer in time report `CUSTOMER_TIMEOUT`, `AUTH_DETAILS_TIMEOUT` or `CHECKOUT_TIMEOUT`.
+  - Allow `https://static.afterpaycdn.com` (`img-src`) and `https://js.squarecdn.com` / `https://js-sandbox.squarecdn.com` (`script-src`) in your Content Security Policy. With Hosted Fields, `script-src` must also allow `afterpay.js` from the same place as `index.js`.
+
+### Sample app
+
+- **Afterpay demo** (`/afterpay/index.html`): shows Afterpay's button and On-Site Messaging for the order amount, with pickers for the button type and color. The button creates the purchase on the Afterpay gateway and takes the customer to Afterpay. The return page shows the result and, for an approved purchase, a **Capture payment** button. See the [Afterpay guide](./docs/offsite-payments/afterpay/INTEGRATION_GUIDE.md).
+
 ## [1.14.0] - 2026-12-17
 
 ### Added
