@@ -37,7 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Sample app
 
-- **Cash App Pay demo** (`/cash-app-pay/index.html`): pick products, approve in Cash App, **Tokenize**, then purchase on the Afterpay gateway. See the [Demo Guide](./docs/cash-app-pay/DEMO_GUIDE.md).
+- **Cash App Pay demo** (`/cash-app-pay/index.html`): pick products, approve in Cash App, **Tokenize**, then purchase on the Afterpay gateway.
 
 ## [1.13.0] - 2026-12-02
 
