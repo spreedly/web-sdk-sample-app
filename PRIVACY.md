@@ -76,6 +76,10 @@ With a digital wallet, the shopper picks a card saved with the wallet provider, 
 
 Cash App Pay works differently: there is no card. When the shopper approves the payment in Cash App, Block's Pay Kit gives your page the shopper's cashtag, their Cash App customer ID and a payment grant. When your page calls `tokenize()`, the SDK stores a `cash_app_pay` payment method at Spreedly with the shopper's email. The grant is not part of that request: the SDK returns it to your page with the token, and your server sends it with the purchase.
 
+### Afterpay
+
+Afterpay has no card either. When the shopper clicks the Afterpay button, the SDK stores an `afterpay` payment method at Spreedly with the shopper's name, email and country, which your page supplies from `getCustomer`. The shopper then signs in and approves the payment on Afterpay's hosted checkout. Afterpay's messaging script gets your Afterpay merchant ID (MPID), the amount, the currency and the page type, and none of the shopper's details.
+
 ### Technical Data
 
 The SDK processes minimal technical data for authentication:
@@ -262,9 +266,11 @@ The SDK sends card and bank account data **only** to Spreedly (`core.spreedly.co
 
 When you offer a digital wallet, the wallet provider is part of the flow and receives the payment details it needs to show the shopper their wallet. Each provider's own privacy policy covers how it handles that data.
 
-### Block (Cash App Pay)
+### Block (Cash App Pay and Afterpay)
 
 If you offer Cash App Pay, the shopper approves the payment with Block, Inc., which runs Cash App and Pay Kit. Block's own privacy policy covers how it handles that data: [Cash App Privacy Notice](https://cash.app/legal/us/en-us/privacy).
+
+If you offer Afterpay, which is also part of Block, the shopper approves the payment on Afterpay's hosted checkout. Afterpay's messaging script loads from Block's CDN (`js.squarecdn.com`, or `js-sandbox.squarecdn.com` in sandbox) and loads more Afterpay resources itself. The button images load from `static.afterpaycdn.com`, without a referrer. Loading these sends the shopper's IP address and browser details to Block, as for any resource from another site. Afterpay's own privacy policy covers how it handles that data: [Afterpay Privacy Policy](https://www.afterpay.com/en-US/privacy-policy).
 
 ### No Sale of Personal Information
 

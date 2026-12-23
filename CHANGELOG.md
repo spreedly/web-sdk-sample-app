@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Afterpay (`SpreedlyAfterpay`)**: show Afterpay's checkout button and On-Site Messaging without building either, in both the Hosted Fields and Express Checkout bundles.
+- **Afterpay (`SpreedlyAfterpay`)**: show Afterpay's checkout button and On-Site Messaging without building either, in both the Hosted Fields and Express Checkout bundles. See the [Afterpay Integration Guide](docs/offsite-payments/afterpay/INTEGRATION_GUIDE.md).
   - `await SpreedlyAfterpay.load(config)` resolves with an instance. With Hosted Fields, the Afterpay code is downloaded as `afterpay.js` from the same place as `index.js` the first time it's used.
   - `getAfterpayConfig` returns your Afterpay settings from your backend, which reads them from Afterpay's `GET /v2/configuration` with your Afterpay credentials: `{ environment, mpid, currency, minAmount?, maxAmount?, placementIds? }` (`AfterpayMerchantConfig`).
   - `mountButton(containerId, { getCustomer, createCheckout?, buttonType?, buttonColor? })` shows Afterpay's official button: `buttonType` `'checkout'` (default), `'continue'`, `'pay'` or `'buy'`; `buttonColor` `'black'` (default) or `'green'`. A click creates the `afterpay` payment method, calls `createCheckout(token)` and redirects to the `checkout_url` it returns. The button stays busy while the customer is sent to Afterpay; `resetButton()` makes it clickable again when you create the purchase yourself and that fails.
@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Sample app
 
-- **Afterpay demo** (`/afterpay/index.html`): shows Afterpay's button and On-Site Messaging for the order amount, with pickers for the button type and color. The button creates the purchase on the Afterpay gateway and takes the customer to Afterpay. The return page shows the result and, for an approved purchase, a **Capture payment** button. See the [Afterpay guide](./docs/offsite-payments/afterpay/INTEGRATION_GUIDE.md).
+- **Afterpay demo** (`/afterpay/index.html`): shows Afterpay's button and On-Site Messaging for the order amount, with pickers for the button type and color. The button creates the purchase on the Afterpay gateway and takes the customer to Afterpay. The return page shows the result and, for an approved purchase, a **Capture payment** button.
 
 ## [1.14.0] - 2026-12-17
 
