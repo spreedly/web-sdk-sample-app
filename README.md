@@ -388,7 +388,17 @@ To try Afterpay (`afterpay/`), also set these in `.env`:
 - Auth credentials are fetched from the sample app's backend (`/api/v1/auth/params`)
 - Results (tokens, errors, transaction details) are displayed in the UI
 
+### E2E Test Setup
 
+Playwright E2E tests (`npm run test:e2e`) use optional sandbox credentials from `.env` locally (and GitHub Actions repository secrets in `.github/workflows/test_e2e.yml`):
+
+| Variable               | Description                                          |
+| ---------------------- | ---------------------------------------------------- |
+| `AFTERPAY_PASSWORD`    | Afterpay sandbox password                            |
+| `PAYPAL_USER_ID`       | PayPal sandbox account email/ID for PayPal E2E tests |
+| `PAYPAL_USER_PASSWORD` | PayPal sandbox account password for PayPal E2E tests |
+| `VENMO_USER_ID`        | Venmo sandbox account email/ID for Venmo E2E tests   |
+| `VENMO_USER_PASSWORD`  | Venmo sandbox account password for Venmo E2E tests   |
 
 ### Test Card Numbers
 
