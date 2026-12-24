@@ -9,7 +9,7 @@ const GROUPS = [
     name: "Purchases and fraud checks",
     flows: ["purchase", "purchase-with-3ds", "purchase-with-3ds-gateway-specific", "stripe-radar"],
   },
-  { name: "Wallets", flows: ["apple-pay", "google-pay", "cash-app-pay", "paze", "click-to-pay"] },
+  { name: "Wallets", flows: ["apple-pay", "afterpay", "google-pay", "cash-app-pay", "paze", "click-to-pay"] },
   { name: "PayPal", flows: ["ppcp"] },
   { name: "Bank and offsite payments", flows: ["ach-payments", "offsite-payments"] },
 ];
@@ -54,7 +54,7 @@ test.describe("Landing page flow groups", () => {
     await page.goto(MONOREPO_URLS.BASE);
 
     await group(page, "Wallets").locator("summary").click();
-    for (const flow of ["apple-pay", "google-pay", "cash-app-pay", "paze", "click-to-pay"]) {
+    for (const flow of ["apple-pay", "afterpay", "google-pay", "cash-app-pay", "paze", "click-to-pay"]) {
       await expect(page.locator(`[data-flow="${flow}"]`)).toBeVisible();
     }
     await expect(page.locator('[data-flow="tokenize"]')).toBeHidden();
