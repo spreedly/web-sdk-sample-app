@@ -44,9 +44,6 @@ const elements = {
   resultIconError: () => document.getElementById('result-icon-error'),
   resultTitle: () => document.getElementById('result-title'),
   resultDetails: () => document.getElementById('result-details'),
-  debugEnvKey: () => document.getElementById('debug-env-key'),
-  debugNonce: () => document.getElementById('debug-nonce'),
-  debugTimestamp: () => document.getElementById('debug-timestamp'),
   debugStatus: () => document.getElementById('debug-status'),
 };
 
@@ -81,11 +78,6 @@ async function init() {
     // Fetch auth params first
     updateDebugStatus('Fetching auth params...');
     storedAuthParams = await SpreedlyUtils.fetchAuthParams();
-    
-    // Update debug panel
-    elements.debugEnvKey().textContent = storedAuthParams.environmentKey;
-    elements.debugNonce().textContent = (storedAuthParams.nonce || '').substring(0, 20) + '...';
-    elements.debugTimestamp().textContent = storedAuthParams.timestamp;
     
     // Load SDK script
     updateDebugStatus('Loading SDK...');

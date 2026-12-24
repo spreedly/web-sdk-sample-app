@@ -25,7 +25,6 @@ const elements = {
   debugTransactionToken: null,
   debugState: null,
   debugStatus: null,
-  debugNonce: null,
 };
 
 // Currency symbols
@@ -55,7 +54,6 @@ function initElements() {
   elements.debugTransactionToken = document.getElementById('debug-transaction-token');
   elements.debugState = document.getElementById('debug-state');
   elements.debugStatus = document.getElementById('debug-status');
-  elements.debugNonce = document.getElementById('debug-nonce');
 }
 
 /**
