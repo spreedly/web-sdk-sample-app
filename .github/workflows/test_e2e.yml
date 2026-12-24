@@ -88,6 +88,7 @@ jobs:
         PAYPAL_USER_PASSWORD: ${{ secrets.PAYPAL_USER_PASSWORD }}
         VENMO_USER_ID: ${{ secrets.VENMO_USER_ID }}
         VENMO_USER_PASSWORD: ${{ secrets.VENMO_USER_PASSWORD }}
+        AFTERPAY_PASSWORD: ${{ secrets.AFTERPAY_PASSWORD }}
       run: npm run test:e2e
 
     - name: Upload test results to Datadog

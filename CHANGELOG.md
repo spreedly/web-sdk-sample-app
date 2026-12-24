@@ -5,6 +5,24 @@ All notable changes to the Spreedly Web SDK will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.15.0] - 2026-12-23
+
+### Added
+
+- **Afterpay (`SpreedlyAfterpay`)**: show Afterpay's checkout button and On-Site Messaging without building either, in both the Hosted Fields and Express Checkout bundles. See the [Afterpay Integration Guide](docs/offsite-payments/afterpay/INTEGRATION_GUIDE.md).
+  - `await SpreedlyAfterpay.load(config)` resolves with an instance. With Hosted Fields, the Afterpay code is downloaded as `afterpay.js` from the same place as `index.js` the first time it's used.
+  - `getAfterpayConfig` returns your Afterpay settings from your backend, which reads them from Afterpay's `GET /v2/configuration` with your Afterpay credentials: `{ environment, mpid, currency, minAmount?, maxAmount?, placementIds? }` (`AfterpayMerchantConfig`).
+  - `mountButton(containerId, { getCustomer, createCheckout?, buttonType?, buttonColor? })` shows Afterpay's official button: `buttonType` `'checkout'` (default), `'continue'`, `'pay'` or `'buy'`; `buttonColor` `'black'` (default) or `'green'`. A click creates the `afterpay` payment method, calls `createCheckout(token)` and redirects to the `checkout_url` it returns. The button stays busy while the customer is sent to Afterpay; `resetButton()` makes it clickable again when you create the purchase yourself and that fails.
+  - `mountMessaging(containerId, { pageType })` shows Afterpay's messaging on product pages (`pageType: 'product'`).
+  - USD accounts only: Afterpay hosts button artwork for the US only, so other currencies resolve `CURRENCY_NOT_SUPPORTED`. The button is also hidden outside your Afterpay limits. `setAmount()` keeps the button and messaging current.
+  - Without your Afterpay settings, the button still works and the messaging is a standard installment line. If Afterpay's button image can't load, the button is hidden (`BUTTON_IMAGE_FAILED`).
+  - Callbacks that don't answer in time report `CUSTOMER_TIMEOUT`, `AUTH_DETAILS_TIMEOUT` or `CHECKOUT_TIMEOUT`.
+  - Allow `https://static.afterpaycdn.com` (`img-src`) and `https://js.squarecdn.com` / `https://js-sandbox.squarecdn.com` (`script-src`) in your Content Security Policy. With Hosted Fields, `script-src` must also allow `afterpay.js` from the same place as `index.js`.
+
+### Sample app
+
+- **Afterpay demo** (`/afterpay/index.html`): shows Afterpay's button and On-Site Messaging for the order amount, with pickers for the button type and color. The button creates the purchase on the Afterpay gateway and takes the customer to Afterpay. The return page shows the result and, for an approved purchase, a **Capture payment** button.
+
 ## [1.14.0] - 2026-12-17
 
 ### Added
@@ -19,7 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Sample app
 
-- **Cash App Pay demo** (`/cash-app-pay/index.html`): pick products, approve in Cash App, **Tokenize**, then purchase on the Afterpay gateway. See the [Demo Guide](./docs/cash-app-pay/DEMO_GUIDE.md).
+- **Cash App Pay demo** (`/cash-app-pay/index.html`): pick products, approve in Cash App, **Tokenize**, then purchase on the Afterpay gateway.
 
 ## [1.13.0] - 2026-12-02
 
@@ -81,7 +99,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Results arrive on the `googlePay*` events of the Express Checkout instance; card tokens still arrive on `tokenGenerated`. New `setGooglePayTransactionInfo(info)` keeps the price current. The button shares the card form's auth details.
   - An invalid `googlePay` config doesn't block the card form: it mounts without the row, and `googlePayError` / `googlePayUnavailable` fire with `DEVELOPER_ERROR`.
   - `close()` and recache mode remove the row. `iframe.loaded` telemetry carries `google_pay_enabled`.
-- **Google Pay demo** (`/google-pay`): sample-app flow for `SpreedlyGooglePay` on both bundles. The page loads Google's `pay.js`. Hosted Fields shows the standalone button; Express Checkout defaults to the `googlePay` option (wallet row above the card form, embedded or in the page's own dialog; `?placement=standalone` uses the standalone button). Purchase follows `googlePayType`: `TOKENIZED_CARD` uses `simple-purchase`; otherwise 3DS Global or gateway 3DS. See `docs/google-pay/DEMO_GUIDE.md`.
+- **Google Pay demo** (`/google-pay`): sample-app flow for `SpreedlyGooglePay` on both bundles. The page loads Google's `pay.js`. Hosted Fields shows the standalone button; Express Checkout defaults to the `googlePay` option (wallet row above the card form, embedded or in the page's own dialog; `?placement=standalone` uses the standalone button). Purchase follows `googlePayType`: `TOKENIZED_CARD` uses `simple-purchase`; otherwise 3DS Global or gateway 3DS.
 
 ### Changed
 

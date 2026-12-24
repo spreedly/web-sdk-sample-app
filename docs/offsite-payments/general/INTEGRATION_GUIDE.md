@@ -88,7 +88,7 @@ sdk.submitOffsitePayment();
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `paymentMethodType` | Yes | Payment method type (e.g., `paypal`, `pix`, `oxxo`) |
+| `paymentMethodType` | Yes | Payment method type (e.g., `paypal`, `pix`, `oxxo`, `afterpay`) |
 | `email` | Varies | Customer email address |
 | `fullName` | Varies | Customer full name |
 | `firstName` | No | Customer first name (alternative to fullName) |
@@ -117,8 +117,7 @@ async function createPurchase(paymentMethodToken) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       payment_method_token: paymentMethodToken,
-      amount: 1000,
-      currency: 'USD'
+      orderId: 'ORDER-123'
     })
   });
   
@@ -133,11 +132,14 @@ async function createPurchase(paymentMethodToken) {
 
 ### Backend: Call Spreedly API
 
-Your backend endpoint should call the Spreedly purchase API:
+Your backend endpoint should call the Spreedly purchase API for your own order total. Take the
+amount from your order on the server: anything the page sends, such as an amount, can be changed
+by the shopper.
 
 ```javascript
 app.post('/api/offsite-purchase', async (req, res) => {
-  const { payment_method_token, amount, currency } = req.body;
+  const { payment_method_token, orderId } = req.body;
+  const order = await findOrder(orderId); // your own order lookup
   
   const response = await fetch(
     `https://core.spreedly.com/v1/gateways/${GATEWAY_TOKEN}/purchase.json`,
@@ -150,8 +152,8 @@ app.post('/api/offsite-purchase', async (req, res) => {
       body: JSON.stringify({
         transaction: {
           payment_method_token,
-          amount,
-          currency_code: currency,
+          amount: order.amountInCents,
+          currency_code: order.currency,
           redirect_url: 'https://yoursite.com/payment/complete',
           callback_url: 'https://yoursite.com/api/payment-callback'
         }

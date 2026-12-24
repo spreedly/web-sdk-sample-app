@@ -276,13 +276,14 @@ This sample app demonstrates the following payment flows:
 | **Purchase with 3DS (Gateway Specific)** | Purchase with gateway-managed 3D Secure                                                                     | [3DS Gateway Specific Guide](./docs/three-ds/gateway-specific/INTEGRATION_GUIDE.md)                                                                                |
 | **Offsite Payments**                     | PayPal, PIX, Boleto via transparent redirect or API                                                         | [General Offsite Guide](./docs/offsite-payments/general/INTEGRATION_GUIDE.md)                                                                                      |
 | **Braintree APM**                        | PayPal and Venmo via Braintree                                                                              | [Braintree Guide](./docs/offsite-payments/braintree/INTEGRATION_GUIDE.md)                                                                                          |
+| **Afterpay** | Buy now, pay later with `SpreedlyAfterpay` (Afterpay button and messaging) | [Afterpay Guide](./docs/offsite-payments/afterpay/INTEGRATION_GUIDE.md) |
 | **Stripe APM**                           | iDEAL, Bancontact, SEPA via Stripe                                                                          | [Stripe APM Guide](./docs/offsite-payments/stripe-apm/INTEGRATION_GUIDE.md)                                                                                        |
 | **Paze Digital Wallet**                  | Paze popup checkout and `securedPayload` payment method                                                     | [Paze Guide](./docs/paze/INTEGRATION_GUIDE.md), [Paze API Reference](./docs/paze/API_REFERENCE.md)                                                                 |
 | **ACH Bank Account**                     | Tokenize a bank account and run a purchase: `SpreedlyACHFields` (Hosted Fields) or the prebuilt `SpreedlyACHForm` (Express Checkout) | [ACH Overview](./docs/ach-payments/OVERVIEW.md), [ACH Hosted Fields Guide](./docs/ach-payments/ach-hosted-fields/INTEGRATION_GUIDE.md), [ACH Form Guide](./docs/ach-payments/ach-form/INTEGRATION_GUIDE.md) |
 | **PayPal Complete Payments (PPCP)**      | PayPal, Venmo and Pay Later buttons with `SpreedlyPPCP` and PayPal's JS SDK v6                              | [PPCP Guide](./docs/ppcp/INTEGRATION_GUIDE.md), [PPCP API Reference](./docs/ppcp/API_REFERENCE.md)                                                                 |
 | **Click to Pay**                         | Mastercard Click to Pay with Hosted Fields: returning-shopper lookup, new-card enrollment and OTP           | [Click to Pay Guide](./docs/click-to-pay/integration-guide/README.md), [Click to Pay API Reference](./docs/click-to-pay/integration-guide/api-reference.md)         |
-| **Google Pay**                           | `SpreedlyGooglePay` (both bundles), or inside the Express Checkout form: Google button, in-sheet tokenization, shipping callbacks, purchase | [Google Pay Guide](./docs/google-pay/INTEGRATION_GUIDE.md), [Google Pay API Reference](./docs/google-pay/API_REFERENCE.md), [Demo Guide](./docs/google-pay/DEMO_GUIDE.md)                                                                                                    |
-| **Cash App Pay**                         | Pay Kit QR code / app redirect → payment method token + grant ID → Afterpay purchase                         | [Cash App Pay Guide](./docs/cash-app-pay/INTEGRATION_GUIDE.md), [Demo Guide](./docs/cash-app-pay/DEMO_GUIDE.md)                                                    |
+| **Google Pay**                           | `SpreedlyGooglePay` (both bundles), or inside the Express Checkout form: Google button, in-sheet tokenization, shipping callbacks, purchase | [Google Pay Guide](./docs/google-pay/INTEGRATION_GUIDE.md), [Google Pay API Reference](./docs/google-pay/API_REFERENCE.md)                                                                                                    |
+| **Cash App Pay**                         | Pay Kit QR code / app redirect → payment method token + grant ID → Afterpay purchase                         | [Cash App Pay Guide](./docs/cash-app-pay/INTEGRATION_GUIDE.md)                                                    |
 
 ---
 
@@ -329,11 +330,9 @@ When integrating the SDK into your production application:
 | [Click to Pay Integration Guide](./docs/click-to-pay/integration-guide/README.md) | Mastercard Click to Pay with Hosted Fields   |
 | [Google Pay Integration Guide](./docs/google-pay/INTEGRATION_GUIDE.md) | `SpreedlyGooglePay` setup, events, shipping/offers/enrollments, backend purchase and 3DS |
 | [Google Pay API Reference](./docs/google-pay/API_REFERENCE.md)   | `SpreedlyGooglePay` config, methods, events and error codes     |
-| [Google Pay Demo Guide](./docs/google-pay/DEMO_GUIDE.md)         | The `/google-pay` demo page, local run and synthetic e2e stub   |
 | [Mobile WebViews Guide](./docs/webview/INTEGRATION_GUIDE.md)     | Running the checkout in an app WebView: support position, Google Pay and 3DS2 hints |
 | [Cash App Pay Integration Guide](./docs/cash-app-pay/INTEGRATION_GUIDE.md) | `SpreedlyCashAppPay.load()`, setup, `tokenize(approved, paymentMethod)` after `cashAppApproved`, purchase with the grant ID, mobile redirect, CSP, errors |
 | [Cash App Pay API Reference](./docs/cash-app-pay/API_REFERENCE.md) | `SpreedlyCashAppPay.load()`, instance methods, events and options |
-| [Cash App Pay Demo Guide](./docs/cash-app-pay/DEMO_GUIDE.md)     | The `/cash-app-pay` demo pages and their controls |
 | [Testing Guide](./docs/testing/TESTING_GUIDE.md)                 | Test card numbers and how to verify each flow                   |
 | [Troubleshooting Guide](./docs/testing/TROUBLESHOOTING_GUIDE.md) | SDK loading, auth, CSP, tokenization and 3DS issues             |
 
@@ -370,6 +369,15 @@ npm run start
 
 1. Open `http://localhost:3000` in your browser.
 
+To try Afterpay (`afterpay/`), also set these in `.env`:
+
+| Variable | Description |
+|----------|-------------|
+| `AFTERPAY_GATEWAY_TOKEN_NEW` | Token of your Spreedly Afterpay gateway. Required for purchases. |
+| `AFTERPAY_MERCHANT_ID`, `AFTERPAY_SECRET_KEY` | Your Afterpay API credentials, the same ones your Spreedly Afterpay gateway uses. Used only on the server, to read your Afterpay settings. Without them the page shows a standard installment message. |
+| `AFTERPAY_ENVIRONMENT` | `sandbox` (default) or `production`, matching those credentials. |
+| `AFTERPAY_PLACEMENT_ID_PRODUCT` | Optional. Your Product placement ID from Afterpay's Business Hub (On-Site Messaging). |
+
 
 
 ### How the Sample App Works
@@ -380,7 +388,17 @@ npm run start
 - Auth credentials are fetched from the sample app's backend (`/api/v1/auth/params`)
 - Results (tokens, errors, transaction details) are displayed in the UI
 
+### E2E Test Setup
 
+Playwright E2E tests (`npm run test:e2e`) use optional sandbox credentials from `.env` locally (and GitHub Actions repository secrets in `.github/workflows/test_e2e.yml`):
+
+| Variable               | Description                                          |
+| ---------------------- | ---------------------------------------------------- |
+| `AFTERPAY_PASSWORD`    | Afterpay sandbox password                            |
+| `PAYPAL_USER_ID`       | PayPal sandbox account email/ID for PayPal E2E tests |
+| `PAYPAL_USER_PASSWORD` | PayPal sandbox account password for PayPal E2E tests |
+| `VENMO_USER_ID`        | Venmo sandbox account email/ID for Venmo E2E tests   |
+| `VENMO_USER_PASSWORD`  | Venmo sandbox account password for Venmo E2E tests   |
 
 ### Test Card Numbers
 
