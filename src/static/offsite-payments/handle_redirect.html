@@ -273,10 +273,15 @@
             </div>
             
             <div id="error-message" class="error-message hidden"></div>
-            
+
+            <!-- Afterpay only: shown while the approved purchase is still `processing` -->
+            <div id="capture-section" class="btn-group hidden">
+              <button id="capture-btn" type="button" class="btn btn-primary">Capture payment</button>
+            </div>
+
             <div class="btn-group">
-              <a href="./offsite-payments/index.html" class="btn btn-secondary">New Payment</a>
-              <a href="./index.html" class="btn btn-primary">Back to Home</a>
+              <a id="new-payment-link" href="./index.html" class="btn btn-secondary">New Payment</a>
+              <a id="home-link" href="./index.html" class="btn btn-primary">Back to Home</a>
             </div>
           </div>
         </div>
@@ -348,7 +353,20 @@
           transaction: transaction,
           transactionToken: transactionToken
         });
-        
+
+        const isAfterpay =
+          transaction.payment_method?.payment_method_type === 'afterpay' ||
+          transaction.gateway_type === 'afterpay';
+        if (isAfterpay) {
+          useAfterpayNavigation();
+          if (resultType === 'processing') {
+            if (response.capture_sent) {
+              showCaptureAlreadySent(transaction);
+            } else {
+              offerAfterpayCapture(transaction);
+            }
+          }
+        }
       } catch (error) {
         console.error('Error fetching transaction:', error);
         showResult('error', {
@@ -359,6 +377,68 @@
       }
     });
     
+    // Afterpay's page is at /afterpay/, not in the offsite payments hub.
+    function useAfterpayNavigation() {
+      document.getElementById('new-payment-link').href = '/afterpay/index.html';
+      document.getElementById('home-link').href = '/index.html';
+      const logo = document.querySelector('.header .logo');
+      if (logo) logo.href = '/index.html';
+    }
+
+    function showCaptureAlreadySent(purchase) {
+      document.getElementById('capture-section').classList.add('hidden');
+      showResult('processing', {
+        title: 'Capture Already Sent',
+        message: 'This purchase can\'t be captured again. Check the transaction in Spreedly for the result.',
+        transaction: purchase,
+        transactionToken: purchase.token,
+      });
+    }
+
+    // The purchase stays `processing` after capture, so the capture response is the outcome.
+    function offerAfterpayCapture(purchase) {
+      const section = document.getElementById('capture-section');
+      const button = document.getElementById('capture-btn');
+      section.classList.remove('hidden');
+
+      button.addEventListener('click', async () => {
+        // The server also refuses a second capture.
+        button.disabled = true;
+        button.textContent = 'Capturing...';
+        try {
+          const response = await SpreedlyUtils.captureAfterpayTransaction(purchase.token);
+          const capture = response.transaction;
+          if (!capture) throw new Error('No capture transaction in the response.');
+
+          section.classList.add('hidden');
+          const captured = capture.succeeded || capture.state === 'succeeded';
+          showResult(captured ? 'success' : 'error', {
+            title: captured ? 'Payment Captured' : 'Capture Failed',
+            message: captured
+              ? 'The Afterpay payment has been captured.'
+              : capture.message || 'Afterpay did not capture the payment.',
+            transaction: { ...purchase, ...capture },
+            transactionToken: capture.token,
+            extraRows: [['Captured purchase', purchase.token]],
+          });
+        } catch (error) {
+          if (error.response?.status === 409) {
+            showCaptureAlreadySent(purchase);
+            return;
+          }
+          button.disabled = false;
+          button.textContent = 'Capture payment';
+          const errorMessage = document.getElementById('error-message');
+          errorMessage.textContent =
+            error.response?.data?.errors?.[0]?.message ||
+            error.response?.data?.error ||
+            error.message ||
+            'The capture failed.';
+          errorMessage.classList.remove('hidden');
+        }
+      });
+    }
+
     function getResultTitle(resultType, state) {
       if (resultType === 'success') return 'Payment Successful';
       if (resultType === 'pending') return 'Payment Pending';
@@ -385,20 +465,23 @@
       const detailsContent = document.getElementById('details-content');
       const errorMessage = document.getElementById('error-message');
       
-      // Update card styling
+      // Reset first: the card is drawn again after an Afterpay capture.
+      card.className = 'redirect-card';
       card.classList.add(type);
       
       // Update icon
-      icon.classList.remove('loading');
+      icon.className = 'redirect-icon';
       icon.classList.add(type);
       icon.innerHTML = getIconSvg(type);
       
       // Update title and message
+      title.className = 'redirect-title';
       title.classList.add(type);
       title.textContent = data.title;
       message.textContent = data.message;
       
       // Show error detail if present
+      errorMessage.classList.add('hidden');
       if (data.errorDetail) {
         errorMessage.textContent = data.errorDetail;
         errorMessage.classList.remove('hidden');
@@ -438,6 +521,7 @@
             'paypal': 'PayPal',
             'stripe_apm': 'Stripe APM',
             'sprel': 'Test Offsite (Sprel)',
+            'afterpay': 'Afterpay',
             // EBANX payment methods
             'oxxo': 'Oxxo (EBANX)',
             'boleto_bancario': 'Boleto Bancário (EBANX)',
@@ -467,6 +551,10 @@
           detailsHTML += buildDetailRow('Gateway Message', tx.response.message);
         }
         
+        for (const [label, value] of data.extraRows || []) {
+          detailsHTML += buildDetailRow(label, value);
+        }
+
         if (detailsHTML) {
           detailsContent.innerHTML = detailsHTML;
           detailsSection.classList.remove('hidden');

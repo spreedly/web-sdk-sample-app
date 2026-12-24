@@ -162,7 +162,17 @@ test.describe('Apple Pay payments — Express Checkout card form', () => {
 
     await test.step('The card goes to restricted.json on the SDK\'s Spreedly host, from the iframe', async () => {
       expect(request.method()).toBe('POST');
-      expect(request.url()).toBe(tokenizeUrl);
+      const url = new URL(request.url());
+      expect(`${url.origin}${url.pathname}`).toBe(tokenizeUrl);
+      // SDK 1.15.0 and later tag the request with from=checkout-web, v (the SDK version) and ui=form
+      // (Express Checkout). Older builds send from=iframe. Drop the else branch once every SDK channel
+      // the app loads is 1.15.0 or later.
+      if (url.searchParams.get('from') === 'checkout-web') {
+        expect(url.searchParams.get('ui')).toBe('form');
+        expect(url.searchParams.get('v')).toBeTruthy();
+      } else {
+        expect(url.search).toBe('?from=iframe');
+      }
       expect(request.headers()['content-type']).toContain('application/json');
 
       const body = request.postDataJSON();

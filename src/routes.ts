@@ -5,6 +5,7 @@ import { recordsCreatedTransaction, requireOwnedTransaction } from './transactio
 import { createSessionHandler, requireVisitorSession } from './visitorSession';
 import { publicTransactionResponses } from './publicTransaction';
 import { getAuthParams } from './controllers/auth';
+import { getAfterpayMerchantConfig } from './controllers/afterpay-config';
 import { 
   retainPaymentMethod, 
   createPurchaseTransaction, 
@@ -15,6 +16,7 @@ import {
   completeTransaction,
   createOffsitePurchase,
   getTransaction,
+  captureAfterpayTransaction,
   handleOffsiteCallback,
   createStripeAPMPurchase,
   createPurchase,
@@ -304,7 +306,7 @@ router.post('/create-purchase-with-3ds', ...createsTransaction, createPurchaseWi
  *               type: string
  *             gateway:
  *               type: string
- *               description: Gateway to use (spreedly, paypal, ebanx, stripe, braintree). Defaults to spreedly.
+ *               description: Gateway to use (spreedly, paypal, ebanx, stripe, braintree). Defaults to spreedly. Afterpay purchases use /api/v1/create-purchase.
  *     responses:
  *       200:
  *         description: Purchase processed successfully
@@ -426,6 +428,43 @@ router.get('/transactions/:transactionToken', requireOwnedTransaction(), getTran
 
 /**
  * @swagger
+ * /api/v1/transactions/{transactionToken}/capture:
+ *   post:
+ *     description: Capture an approved Afterpay purchase (full amount). Refuses a transaction on any other gateway.
+ *     tags: [Transactions]
+ *     produces:
+ *       - application/json
+ *     parameters:
+ *       - name: transactionToken
+ *         description: Token of the Afterpay purchase
+ *         in: path
+ *         required: true
+ *         type: string
+ *     responses:
+ *       200:
+ *         description: Capture transaction returned by Spreedly
+ *       400:
+ *         description: Invalid transaction token format, or the transaction is not on the Afterpay gateway
+ *       404:
+ *         description: This visitor didn't create the transaction
+ *       409:
+ *         description: A capture was already sent for this purchase
+ *       422:
+ *         description: Spreedly declined the capture (the response carries the capture transaction)
+ *       429:
+ *         description: Too many requests
+ *       503:
+ *         description: The Afterpay gateway token is not configured on the server
+ */
+router.post(
+  '/transactions/:transactionToken/capture',
+  requireOwnedTransaction(),
+  purchaseRateLimit,
+  captureAfterpayTransaction
+);
+
+/**
+ * @swagger
  * /api/v1/offsite-purchase:
  *   post:
  *     description: Create an offsite purchase that redirects customer to payment provider
@@ -447,7 +486,7 @@ router.get('/transactions/:transactionToken', requireOwnedTransaction(), getTran
  *           properties:
  *             gateway:
  *               type: string
- *               description: Gateway to use (spreedly, paypal, ebanx, stripe, braintree). Defaults to spreedly.
+ *               description: Gateway to use (spreedly, paypal, ebanx, stripe, braintree). Defaults to spreedly. Afterpay purchases use /api/v1/create-purchase.
  *             payment_method_token:
  *               type: string
  *               description: Token of the offsite payment method
@@ -547,7 +586,7 @@ router.post('/stripe-apm-purchase', ...createsTransaction, createStripeAPMPurcha
  * @swagger
  * /api/v1/create-purchase:
  *   post:
- *     description: Create a purchase transaction. Supports multiple gateways (spreedly, paypal, ebanx, stripe).
+ *     description: Create a purchase transaction. Supports multiple gateways (spreedly, paypal, ebanx, afterpay, stripe).
  *     tags: [Transactions]
  *     produces:
  *       - application/json
@@ -561,7 +600,7 @@ router.post('/stripe-apm-purchase', ...createsTransaction, createStripeAPMPurcha
  *           properties:
  *             gateway:
  *               type: string
- *               description: Gateway to use (spreedly, paypal, ebanx, stripe)
+ *               description: Gateway to use (spreedly, paypal, ebanx, afterpay, stripe)
  *             transaction:
  *               type: object
  *               properties:
@@ -575,11 +614,20 @@ router.post('/stripe-apm-purchase', ...createsTransaction, createStripeAPMPurcha
  *                   type: string
  *                 callback_url:
  *                   type: string
+ *                 gateway_specific_fields:
+ *                   type: object
+ *                   description: Only afterpay.popup_origin_url, for Afterpay's in-app checkout. It must be https://static.afterpay.com.
  *     responses:
  *       200:
  *         description: Purchase transaction created successfully
+ *       400:
+ *         description: redirect_url is not a page on this app, or popup_origin_url is not an allowed origin
+ *       422:
+ *         description: An Afterpay amount that isn't 1–20500 cents, or a currency other than USD
  *       500:
  *         description: Error creating purchase
+ *       503:
+ *         description: The gateway's token is not configured on the server
  */
 router.post('/create-purchase', ...createsTransaction, createPurchase);
 
@@ -1582,5 +1630,23 @@ router.get('/cash-app-pay/config', getCashAppPayConfig);
  *         description: The server has no Afterpay gateway configured ({"error":"not_configured"})
  */
 router.post('/cash-app-pay-purchase', purchaseRateLimit, createCashAppPayPurchase);
+
+/**
+ * @swagger
+ * /api/v1/afterpay/merchant-config:
+ *   get:
+ *     description: Your Afterpay settings for SpreedlyAfterpay's getAfterpayConfig. Calls Afterpay's GET /v2/configuration with AFTERPAY_MERCHANT_ID and AFTERPAY_SECRET_KEY (cached for a day) and returns only public values.
+ *     tags: [Offsite Payments]
+ *     produces:
+ *       - application/json
+ *     responses:
+ *       200:
+ *         description: '{"environment": "sandbox"|"production", "mpid", "currency", "minAmount"?, "maxAmount"?, "placementIds"?}'
+ *       502:
+ *         description: Afterpay's API failed or returned no publicId or currency
+ *       503:
+ *         description: The Afterpay API credentials are not configured
+ */
+router.get('/afterpay/merchant-config', getAfterpayMerchantConfig);
 
 export default router;

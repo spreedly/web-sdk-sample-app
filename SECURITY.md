@@ -86,7 +86,7 @@ Content-Security-Policy:
 
 **Note on `connect-src`:** The `pci.browser-intake-datadoghq.com` domain is required because the SDK sends anonymized telemetry (load times, error rates) to Datadog for operational monitoring. No card data is included in telemetry.
 
-**Other SDK features:** If you use PPCP, Google Pay, Apple Pay, Paze, Cash App Pay, or offsite payments etc, those flows load scripts from other origins. Add those URLs to `script-src`. Some of them also open frames or make their own network calls, so you may need the same hosts on `frame-src`, `child-src`, and `connect-src`. 
+**Other SDK features:** If you use PPCP, Google Pay, Apple Pay, Paze, Cash App Pay, Afterpay, or offsite payments etc, those flows load scripts from other origins. Add those URLs to `script-src`. Some of them also open frames or make their own network calls, so you may need the same hosts on `frame-src`, `child-src`, and `connect-src`. 
 
 Examples:
 
@@ -95,6 +95,7 @@ Examples:
 - **Apple Pay:** `https://applepay.cdn-apple.com` on `script-src`, `frame-src`, and `img-src`, as Apple recommends, plus `https://core.spreedly.com` on `connect-src`, because the SDK creates the payment method from your page. See the [Apple Pay CSP section](./docs/apple-pay/INTEGRATION_GUIDE.md#content-security-policy-csp).
 - **Paze:** `https://checkout.paze.com` (sandbox: `https://checkout.wallet.cat.earlywarning.io`) on `script-src`, `connect-src`, and `frame-src`. See the [Paze integration guide](./docs/paze/INTEGRATION_GUIDE.md).
 - **Cash App Pay:** `https://kit.cash.app` (sandbox: `https://sandbox.kit.cash.app`) on `script-src`, `connect-src`, and `frame-src`, plus `https://core.spreedly.com` on `connect-src` because `tokenize()` creates the payment method from your page. See the [Cash App Pay CSP section](./docs/cash-app-pay/INTEGRATION_GUIDE.md#content-security-policy).
+- **Afterpay:** `https://js.squarecdn.com` (sandbox: `https://js-sandbox.squarecdn.com`) on `script-src` for Afterpay's messaging script, which loads more Afterpay hosts itself, plus `https://static.afterpaycdn.com` on `img-src` for the button. See the [Afterpay CSP section](./docs/offsite-payments/afterpay/INTEGRATION_GUIDE.md#content-security-policy).
 - **Offsite:** Stripe APM needs `https://js.stripe.com`. Braintree needs `https://js.braintreegateway.com`. See [Stripe APM](./docs/offsite-payments/stripe-apm/INTEGRATION_GUIDE.md) and [Braintree](./docs/offsite-payments/braintree/INTEGRATION_GUIDE.md).
 
 #### Script inventory and change detection
@@ -127,8 +128,9 @@ instead:
   `https://www.sandbox.paypal.com/web-sdk/v6/core`) for PPCP, `https://pay.google.com/gp/p/js/pay.js`
   for Google Pay, `https://applepay.cdn-apple.com/jsapi/1.latest/apple-pay-sdk.js` (or the fixed
   version you load) for Apple Pay, `https://kit.cash.app/v1/pay.js` (sandbox:
-  `https://sandbox.kit.cash.app/v1/pay.js`) for Cash App Pay - alongside the Spreedly SDK (and
-  `cashAppPay.js` when using Cash App Pay with Hosted Fields), with a
+  `https://sandbox.kit.cash.app/v1/pay.js`) for Cash App Pay, `https://js.squarecdn.com/square-marketplace.js`
+  for Afterpay's messaging - alongside the Spreedly SDK (and `cashAppPay.js` or `afterpay.js`
+  when using Cash App Pay or Afterpay with Hosted Fields), with a
   written business or technical justification. That is the third element of 6.4.3.
 - **Assure integrity and detect changes.** Monitor the payment page's HTTP headers and
   script set for unauthorised modification. A client-side security or page-integrity tool

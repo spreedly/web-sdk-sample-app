@@ -89,6 +89,22 @@ export const SELECTORS = {
   THREE_DS_GATEWAY_SPECIFIC_ACS_SIMULATOR_DENY_BUTTON: 'input[value="Deny"]',
   STRIPE_APM_FRAME_LOCATOR: '.__PrivateStripeElement iframe',
   OFFSITE_PAYMENTS_BUTTON: '[data-flow="offsite-payments"]',
+  AFTERPAY_BUTTON: '[data-flow="afterpay"]',
+  AFTERPAY_STATUS_MESSAGE: '#spreedly-afterpay-status',
+  AFTERPAY_SDK_BUTTON: '#spreedly-afterpay-button button[data-spreedly-afterpay-button]',
+  AFTERPAY_PLACEMENT: '#spreedly-afterpay-messaging square-placement',
+  AFTERPAY_DEFAULT_MESSAGE: '#spreedly-afterpay-messaging [data-spreedly-afterpay-default-message]',
+  AFTERPAY_PAYMENT_SECTION: '#payment-section',
+  AFTERPAY_BUTTON_TYPE_SELECT: '#spreedly-afterpay-button-type',
+  AFTERPAY_BUTTON_COLOR_SELECT: '#spreedly-afterpay-button-color',
+  AFTERPAY_FULL_NAME_INPUT: '#full-name-input',
+  AFTERPAY_EMAIL_INPUT: '#email-input',
+  AFTERPAY_AMOUNT_INPUT: '#amount-input',
+  REDIRECT_NEW_PAYMENT_LINK: '#new-payment-link',
+  REDIRECT_CAPTURE_BUTTON: '#capture-btn',
+  REDIRECT_MESSAGE: '#redirect-message',
+  REDIRECT_ERROR_MESSAGE: '#error-message',
+  REDIRECT_DETAILS: '#details-content',
   PAYPAL_BUTTON: '.payment-method-name:has-text("PayPal")',
   STRIPE_APM_BUTTON: '.payment-method-name:has-text("Stripe APM")',
   STRIPE_APM_ADDRESS_FIELD: '#payment-addressLine1Input',
@@ -486,9 +502,10 @@ export const TEST_DATA = {
   // by default) has no SpreedlyApplePay yet. The button tests skip on it.
   APPLE_PAY_NO_BUILD_MESSAGE: 'has no SpreedlyApplePay',
   APPLE_PAY_LOCALE_FRENCH: 'fr-FR',
-  // Where the Express Checkout card form sends the card when the shopper pays. The SDK sends it to the
-  // Spreedly host it was built for: core-test for the staging SDK, core for the production SDK.
-  APPLE_PAY_TOKENIZE_URL: (coreOrigin: string) => `${coreOrigin}/v1/payment_methods/restricted.json?from=iframe`,
+  // Where the Express Checkout card form sends the card when the shopper pays, without the query
+  // string. The SDK sends it to the Spreedly host it was built for: core-test for the staging SDK, core
+  // for the production SDK.
+  APPLE_PAY_TOKENIZE_URL: (coreOrigin: string) => `${coreOrigin}/v1/payment_methods/restricted.json`,
   APPLE_PAY_CORE_TEST_ORIGIN: 'https://core-test.spreedly.com',
   APPLE_PAY_CORE_ORIGIN: 'https://core.spreedly.com',
   // The line of shared/utils.js the server rewrites from SDK_BASE_URL: it names the staging SDK host.

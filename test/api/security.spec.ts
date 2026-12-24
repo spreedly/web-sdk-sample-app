@@ -43,6 +43,11 @@ test.describe('Transaction routes refuse tokens that are not letters and digits'
       });
       expect(response.status()).toBe(400);
     });
+
+    test(`POST /transactions/${token}/capture`, async ({ request }) => {
+      const response = await request.post(`/api/v1/transactions/${token}/capture`);
+      expect(response.status()).toBe(400);
+    });
   }
 });
 
@@ -119,12 +124,25 @@ test.describe('Offsite routes refuse a redirect_url off this app', () => {
       '/api/v1/create-purchase',
       { gateway: 'ebanx', transaction: { payment_method_token: 'abc', amount: 100, redirect_url: ATTACKER_URL } },
     ],
+    [
+      '/api/v1/create-purchase',
+      {
+        gateway: 'afterpay',
+        transaction: {
+          payment_method_token: 'abc',
+          amount: 100,
+          redirect_url: ATTACKER_URL,
+          gateway_specific_fields: { afterpay: { popup_origin_url: 'https://app.example' } },
+        },
+      },
+    ],
     ['/api/v1/ppcp/spreedly/orders', { amount: '10.00', redirect_url: ATTACKER_URL }],
     ['/api/v1/ppcp/spreedly/vault/setup', { redirect_url: ATTACKER_URL }],
   ];
 
   for (const [path, body] of cases) {
-    test(`POST ${path}`, async ({ request }) => {
+    const gateway = (body as { gateway?: string }).gateway;
+    test(`POST ${path}${gateway ? ` (${gateway})` : ''}`, async ({ request }) => {
       const response = await request.post(path, { data: body });
       expect(response.status()).toBe(400);
     });
@@ -366,6 +384,8 @@ test.describe('Visitor scoping and rate limits: in-process app against a fake Co
       SPREEDLY_ACCESS_SECRET_NEW: 'testaccesssecret',
       SPREEDLY_GATEWAY_TOKEN_NEW: 'testgateway',
       PPCP_GATEWAY_TOKEN_NEW: 'testppcpgateway',
+      // The fake Core's transactions carry this gateway token, so they count as Afterpay purchases.
+      AFTERPAY_GATEWAY_TOKEN_NEW: SECRET_FIELDS.gateway_token,
     });
 
     // require, not import(): Playwright transpiles required TypeScript, not dynamically imported files.
@@ -430,6 +450,8 @@ test.describe('Visitor scoping and rate limits: in-process app against a fake Co
         headers,
         data: { state: 'Successful', nonce: 'x', payment_method_type: 'paypal' },
       }) },
+    { name: 'capture', call: (api: APIRequestContext, headers = {}) =>
+      api.post(`${appURL}/api/v1/transactions/${token}/capture`, { headers }) },
   ];
 
   test("visitor A's transaction is 404 to visitor B and to no session, and Core never sees it", async ({ playwright }) => {

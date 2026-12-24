@@ -21,11 +21,11 @@ export const cspMiddleware = (req: Request, res: Response, next: NextFunction) =
     'Content-Security-Policy',
     [
       "default-src 'self'",
-      `script-src 'self' https://*.spreedly.com https://cdn.jsdelivr.net ${pazeCheckoutOrigin} https://checkout.paze.com https://applepay.cdn-apple.com https://pay.google.com https://sandbox.kit.cash.app https://kit.cash.app`,
+      `script-src 'self' https://*.spreedly.com https://cdn.jsdelivr.net ${pazeCheckoutOrigin} https://checkout.paze.com https://applepay.cdn-apple.com https://pay.google.com https://js.squarecdn.com https://js-sandbox.squarecdn.com https://sandbox.kit.cash.app https://kit.cash.app`,
       "style-src 'self' 'unsafe-inline'",
       `connect-src 'self' ${appConnectSources} https://*.spreedly.com https://pci.browser-intake-datadoghq.com ${pazeCheckoutOrigin} https://checkout.paze.com https://pay.google.com https://sandbox.kit.cash.app https://kit.cash.app`,
       `frame-src 'self' https://*.spreedly.com ${pazeCheckoutOrigin} https://checkout.paze.com https://applepay.cdn-apple.com https://pay.google.com https://sandbox.kit.cash.app https://kit.cash.app`,
-      "img-src 'self' data: https://applepay.cdn-apple.com",
+      "img-src 'self' data: https://applepay.cdn-apple.com https://static.afterpaycdn.com",
       "font-src 'self'",
     ].join('; ')
   );
