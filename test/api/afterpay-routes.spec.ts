@@ -59,6 +59,8 @@ test.beforeAll(async () => {
   const app = express();
   app.use(express.json());
   app.post('/create-purchase', payments.createPurchase);
+  app.post('/offsite-purchase', payments.createOffsitePurchase);
+  app.post('/create-purchase-with-3ds-gateway-specific', payments.createPurchaseWith3DSGatewaySpecific);
   app.post('/transactions/:transactionToken/capture', payments.captureAfterpayTransaction);
   baseURL = await listen(app);
 });
@@ -165,6 +167,30 @@ test.describe('POST /create-purchase for Afterpay', () => {
     }
   });
 });
+
+// The amount and currency checks live in create-purchase, so the other purchase routes refuse Afterpay.
+for (const route of ['/offsite-purchase', '/create-purchase-with-3ds-gateway-specific']) {
+  test.describe(`POST ${route}`, () => {
+    test('refuses Afterpay', async ({ request }) => {
+      const response = await request.post(`${baseURL}${route}`, {
+        data: { gateway: 'afterpay', payment_method_token: 'PaymentMethod1', amount: 99999999, currency_code: 'AUD' },
+      });
+
+      expect(response.status()).toBe(400);
+      expect(await response.json()).toEqual({ error: 'Afterpay purchases use POST /api/v1/create-purchase' });
+      expect(purchases).toHaveLength(0);
+    });
+
+    test('still sends other gateways', async ({ request }) => {
+      const response = await request.post(`${baseURL}${route}`, {
+        data: { gateway: 'ebanx', payment_method_token: 'PaymentMethod1', amount: 5000, currency_code: 'BRL' },
+      });
+
+      expect(response.status()).toBe(200);
+      expect(purchases.map((p) => p.gateway)).toEqual(['EbanxGateway']);
+    });
+  });
+}
 
 test.describe('POST /transactions/:transactionToken/capture', () => {
   test('captures an Afterpay purchase', async ({ request }) => {
@@ -340,6 +366,51 @@ test.describe('GET /afterpay/merchant-config', () => {
     expect(headers['User-Agent']).toMatch(
       /^SpreedlyWebSdkSampleApp\/1\.0 \(Express\/[\d.]+; Node\/[\d.]+; Merchant\/merchant-test\) https:\/\//
     );
+  });
+
+  test('asks Afterpay once a minute while it fails', async () => {
+    stubAfterpay(() => Promise.reject(new Error('socket hang up')));
+    const realNow = Date.now;
+    let now = realNow();
+    Date.now = () => now;
+    try {
+      delete require.cache[require.resolve('../../src/controllers/afterpay-config')];
+      const { getAfterpayMerchantConfig } = require('../../src/controllers/afterpay-config');
+      const statuses: number[] = [];
+      const res = { set: () => res, status: (code: number) => (statuses.push(code), res), json: () => res };
+      const ask = () => getAfterpayMerchantConfig({} as Request, res as unknown as Response);
+
+      for (let i = 0; i < 5; i += 1) await ask();
+      expect(afterpayCalls).toBe(1);
+      expect(statuses).toEqual([502, 502, 502, 502, 502]);
+
+      now += 61 * 1000;
+      await ask();
+      expect(afterpayCalls).toBe(2);
+    } finally {
+      Date.now = realNow;
+    }
+  });
+
+  test('shares one call between requests that arrive together', async () => {
+    stubAfterpay(
+      () =>
+        new Promise((resolve) =>
+          setTimeout(() => resolve({ data: { publicId: 'mpid-test', maximumAmount: { amount: '2000.00', currency: 'USD' } } }), 20)
+        )
+    );
+    delete require.cache[require.resolve('../../src/controllers/afterpay-config')];
+    const { getAfterpayMerchantConfig } = require('../../src/controllers/afterpay-config');
+    const bodies: unknown[] = [];
+    const res = { set: () => res, status: () => res, json: (body: unknown) => (bodies.push(body), res) };
+
+    await Promise.all(
+      Array.from({ length: 20 }, () => getAfterpayMerchantConfig({} as Request, res as unknown as Response))
+    );
+
+    expect(afterpayCalls).toBe(1);
+    expect(bodies).toHaveLength(20);
+    expect(bodies.every((body) => (body as { mpid?: string }).mpid === 'mpid-test')).toBe(true);
   });
 
   test('asks Afterpay once a day', async () => {

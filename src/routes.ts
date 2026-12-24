@@ -306,7 +306,7 @@ router.post('/create-purchase-with-3ds', ...createsTransaction, createPurchaseWi
  *               type: string
  *             gateway:
  *               type: string
- *               description: Gateway to use (spreedly, paypal, ebanx, afterpay, stripe, braintree). Defaults to spreedly.
+ *               description: Gateway to use (spreedly, paypal, ebanx, stripe, braintree). Defaults to spreedly. Afterpay purchases use /api/v1/create-purchase.
  *     responses:
  *       200:
  *         description: Purchase processed successfully
@@ -486,7 +486,7 @@ router.post(
  *           properties:
  *             gateway:
  *               type: string
- *               description: Gateway to use (spreedly, paypal, ebanx, afterpay, stripe, braintree). Defaults to spreedly.
+ *               description: Gateway to use (spreedly, paypal, ebanx, stripe, braintree). Defaults to spreedly. Afterpay purchases use /api/v1/create-purchase.
  *             payment_method_token:
  *               type: string
  *               description: Token of the offsite payment method

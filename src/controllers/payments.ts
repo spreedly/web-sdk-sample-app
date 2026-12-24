@@ -13,6 +13,9 @@ const OFFSITE_RETURN_PAGE = '/offsite-payments/handle_redirect.html';
 // The origin the mobile app sends for Afterpay's in-app checkout. Any other value is refused.
 export const AFTERPAY_POPUP_ORIGINS: readonly string[] = ['https://static.afterpay.com'];
 
+// Afterpay purchases go only through createPurchase, which checks their amount and currency.
+const AFTERPAY_USE_CREATE_PURCHASE = { error: 'Afterpay purchases use POST /api/v1/create-purchase' };
+
 const getGatewayKey = (gateway: string = 'spreedly') => {
   switch (gateway) {
     case 'paypal':
@@ -198,6 +201,10 @@ export const createPurchaseWith3DS = async (req: Request, res: Response): Promis
 // Web SDK endpoint for Gateway Specific 3DS purchase
 // Uses three_ds_version=2 and attempt_3dsecure=true instead of sca_provider_key
 export const createPurchaseWith3DSGatewaySpecific = async (req: Request, res: Response): Promise<void> => {
+  if (req.body.gateway === 'afterpay') {
+    res.status(400).json(AFTERPAY_USE_CREATE_PURCHASE);
+    return;
+  }
   const gateway_key = getGatewayKey(req.body.gateway || 'spreedly');
 
   const payment_method_token = req.body.payment_method_token;
@@ -324,6 +331,10 @@ export const createStripeRadarPurchase = async (req: Request, res: Response): Pr
 
 //Create an offsite purchase
 export const createOffsitePurchase = async (req: Request, res: Response): Promise<void> => {
+  if (req.body.gateway === 'afterpay') {
+    res.status(400).json(AFTERPAY_USE_CREATE_PURCHASE);
+    return;
+  }
   const gateway_key = getGatewayKey(req.body.gateway || 'spreedly');
 
   const { payment_method_token, amount, currency_code = 'USD', redirect_url } = req.body;
