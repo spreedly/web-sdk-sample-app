@@ -898,7 +898,7 @@ Spreedly's `paypal_commerce_platform` gateway. Walkthrough:
 |---|---|
 | `intent` | `CAPTURE` → `purchase.json`, `AUTHORIZE` → `authorize.json`. Wins over the web page's `transaction_type` (default `authorize`). |
 | `funding_source` | `PAYPAL`, `PAY_LATER`, `CREDIT`, `VENMO` (trimmed, uppercased; anything else counts as absent). `VENMO` creates a `venmo` payment method and sends no `funding_source` GSF. The others create a `paypal` payment method and send the `funding_source` GSF, which Spreedly maps to PayPal's `payment_method_selected`. Wins over the web page's `payment_method_type`. |
-| `sdk_session` | `true` → GSF `sdk_session: true`, plus `callback_url`. Makes `/capture` finalize with Confirm. |
+| `sdk_session` | `true` → GSF `sdk_session: true`. Makes `/capture` finalize with Confirm. Every order, web or native, carries `callback_url` (this app's `/api/v1/offsite-callback`). |
 | `client_metadata_id` | GSF when it matches `^[A-Za-z0-9_-]{1,64}$`; dropped silently otherwise. |
 | `return_url`, `cancel_url` | GSFs, never `redirect_url`. Required for Venmo, optional otherwise. Must be on `PPCP_APP_RETURN_URLS` or an https page on this app, else `400`. |
 | `store_in_vault` | Adds GSF `vault: { store_in_vault: "ON_SUCCESS", usage_type: "MERCHANT" }`, merged with the fields above. |
@@ -926,8 +926,10 @@ transaction again, then captures an authorization. A retried call is safe: Confi
 
 ### `POST /api/v1/ppcp/spreedly/orders/{orderId}/cancel`
 
-Confirms `{ "state": "Cancelled" }` for a native SDK order still `pending`. Always `200` for a known
-order: `{ id, cancelled, state, transaction_token }`. `404` for an unknown one.
+Confirms `{ "state": "Cancelled" }` for an order still `pending`, native or web. Always `200` for a
+known order: `{ id, cancelled, state, transaction_token }`. `404` for an unknown one or another
+visitor's. Call it only when PayPal reports a cancel: an approved web order stays `pending` until
+Spreedly's redirect leg finalizes it.
 
 ### `POST /api/v1/ppcp/spreedly/vault/setup` and `/vault/complete`
 

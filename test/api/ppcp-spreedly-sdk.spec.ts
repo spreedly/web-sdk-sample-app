@@ -403,7 +403,7 @@ test.describe('POST /ppcp/spreedly/orders with native SDK fields', () => {
     });
   });
 
-  test('a web order is unchanged: no GSFs, no callback_url', async ({ request }) => {
+  test('a web order sends no GSFs but does send callback_url', async ({ request }) => {
     const headers = await mobileVisitor(request);
     const res = await request.post(`${appURL}/api/v1/ppcp/spreedly/orders`, {
       headers,
@@ -416,6 +416,7 @@ test.describe('POST /ppcp/spreedly/orders with native SDK fields', () => {
       amount: 1234,
       currency_code: 'USD',
       redirect_url: `${APP_ORIGIN}/ppcp/return/`,
+      callback_url: `${APP_ORIGIN}/api/v1/offsite-callback`,
       retain_on_success: true,
     });
   });
@@ -639,9 +640,27 @@ test.describe('POST /ppcp/spreedly/orders/:id/cancel', () => {
     expect(callsTo('/confirm.json')).toHaveLength(0);
   });
 
-  test('unknown orders get 404', async ({ request }) => {
+  test('a pending web popup order is confirmed Cancelled too', async ({ request }) => {
     const headers = await mobileVisitor(request);
+    const created = await request.post(`${appURL}/api/v1/ppcp/spreedly/orders`, {
+      headers,
+      data: { transaction_type: 'purchase' },
+    });
+    const { id, transaction_token } = await created.json();
+    calls = [];
+    const res = await cancel(request, headers, id);
+    expect(res.status()).toBe(200);
+    expect(await res.json()).toEqual({ id, cancelled: true, state: 'canceled', transaction_token });
+    expect(callsTo('/confirm.json')[0]!.body).toEqual({ state: 'Cancelled' });
+  });
+
+  test('unknown orders and other visitors get 404', async ({ request }) => {
+    const headers = await mobileVisitor(request);
+    const other = await mobileVisitor(request);
+    const order = await createSdkOrder(request, headers);
     expect((await cancel(request, headers, 'ORDERNOPE')).status()).toBe(404);
+    expect((await cancel(request, other, order.id)).status()).toBe(404);
+    expect(callsTo('/confirm.json')).toHaveLength(0);
   });
 });
 
@@ -742,5 +761,67 @@ test.describe('Vault without purchase for the native SDKs', () => {
     expect((await complete(request, other, { vaultSetupToken: setupToken })).status()).toBe(404);
     expect((await complete(request, headers, { vaultSetupToken: '../x' })).status()).toBe(400);
     expect(callsTo('/confirm.json')).toHaveLength(0);
+  });
+});
+
+test.describe('Saved wallet refs', () => {
+  // Saves a wallet through vault-with-purchase, giving each a distinct payment method.
+  const saveWallet = async (request: APIRequestContext, headers: Record<string, string>) => {
+    const created = await request.post(`${appURL}/api/v1/ppcp/spreedly/orders`, {
+      headers,
+      data: { intent: 'CAPTURE', funding_source: 'PAYPAL', sdk_session: true, store_in_vault: true },
+    });
+    const { id } = await created.json();
+    const res = await request.post(`${appURL}/api/v1/ppcp/spreedly/orders/${id}/capture`, { headers });
+    expect(res.status()).toBe(200);
+  };
+  const list = async (request: APIRequestContext, headers: Record<string, string>) =>
+    (await (await request.get(`${appURL}/api/v1/ppcp/spreedly/vault/tokens`, { headers })).json())
+      .tokens as { ref: number }[];
+  const charge = (request: APIRequestContext, headers: Record<string, string>, ref: unknown) =>
+    request.post(`${appURL}/api/v1/ppcp/spreedly/vault/charge`, { headers, data: { ref } });
+
+  test('a ref keeps naming its wallet after another is removed, and is never reused', async ({ request }) => {
+    const headers = await mobileVisitor(request);
+    await saveWallet(request, headers);
+    await saveWallet(request, headers);
+    const [newer, older] = await list(request, headers);
+    expect(typeof newer!.ref).toBe('number');
+    expect(newer!.ref).not.toBe(older!.ref);
+
+    const removed = await request.delete(`${appURL}/api/v1/ppcp/spreedly/vault/tokens/${newer!.ref}`, { headers });
+    expect(removed.status()).toBe(200);
+    // The removed ref no longer charges anything, even though a wallet is still in the list.
+    expect((await charge(request, headers, newer!.ref)).status()).toBe(404);
+
+    calls = [];
+    expect((await charge(request, headers, older!.ref)).status()).toBe(200);
+    const chargeCall = calls.find(c => c.path === `/v1/gateways/${GATEWAY}/purchase.json`)!;
+    const olderToken = (chargeCall.body as { transaction: { payment_method_token: string } })
+      .transaction.payment_method_token;
+
+    await saveWallet(request, headers);
+    const refs = (await list(request, headers)).map(t => t.ref);
+    expect(new Set(refs).size).toBe(refs.length);
+    expect(refs).not.toContain(newer!.ref);
+    // The string form a URL or form gives works too and names the same wallet.
+    calls = [];
+    expect((await charge(request, headers, String(older!.ref))).status()).toBe(200);
+    expect(
+      (calls.find(c => c.path === `/v1/gateways/${GATEWAY}/purchase.json`)!.body as {
+        transaction: { payment_method_token: string };
+      }).transaction.payment_method_token
+    ).toBe(olderToken);
+  });
+
+  test('refs are per visitor, and junk refs are a 404', async ({ request }) => {
+    const headers = await mobileVisitor(request);
+    const other = await mobileVisitor(request);
+    await saveWallet(request, headers);
+    const [mine] = await list(request, headers);
+    expect((await charge(request, other, mine!.ref)).status()).toBe(404);
+    for (const junk of [-1, 1.5, '1e3', 'abc', null]) {
+      expect((await charge(request, headers, junk)).status()).toBe(404);
+    }
   });
 });

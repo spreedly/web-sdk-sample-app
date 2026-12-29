@@ -992,7 +992,7 @@ router.post('/ppcp/spreedly/orders/:orderId/capture', captureSpreedlyPPCPOrder);
  * @swagger
  * /api/v1/ppcp/spreedly/orders/{orderId}/cancel:
  *   post:
- *     description: (PPCP via Spreedly) The buyer backed out of the app's PayPal / Venmo sheet. For a native SDK order still pending, calls Confirm with state Cancelled. Otherwise changes nothing and answers with the current state.
+ *     description: (PPCP via Spreedly) The buyer backed out - the app's PayPal / Venmo sheet, or PayPal's onCancel on the web. For an order still pending (native or web), calls Confirm with state Cancelled. Otherwise changes nothing and answers with the current state. Call it only when PayPal reports a cancel - an approved web order stays pending until Spreedly's redirect leg finalizes it.
  *     tags: [PPCP]
  *     produces:
  *       - application/json
@@ -1113,10 +1113,10 @@ router.post('/ppcp/spreedly/vault/complete', completeSpreedlyPPCPVaultSetup);
  * @swagger
  * /api/v1/ppcp/spreedly/vault/tokens:
  *   get:
- *     description: (PPCP via Spreedly) Saved payment methods imported into Spreedly.
+ *     description: (PPCP via Spreedly) Saved payment methods imported into Spreedly. Each has a numeric ref that keeps naming the same wallet and is never reused, so removing one never moves another wallet under an old ref.
  *     tags: [PPCP]
  *     responses:
- *       200: { description: Saved methods }
+ *       200: { description: "Saved methods: { tokens: [{ ref, createdAt, label, details }] }" }
  */
 router.get('/ppcp/spreedly/vault/tokens', listSpreedlyPPCPVaultTokens);
 
@@ -1130,7 +1130,7 @@ router.get('/ppcp/spreedly/vault/tokens', listSpreedlyPPCPVaultTokens);
  *       - name: ref
  *         in: path
  *         required: true
- *         description: Opaque handle from GET /ppcp/spreedly/vault/tokens
+ *         description: The ref from GET /ppcp/spreedly/vault/tokens (an integer, never reused)
  *     responses:
  *       200: { description: Removed from the list }
  *       404: { description: No saved payment method for that ref }

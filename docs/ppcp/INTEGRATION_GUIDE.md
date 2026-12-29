@@ -1231,7 +1231,8 @@ step, so the app calls `/capture` from `onApprove`.
 ### Cancel
 
 From the SDK's cancel callback the app posts `POST /api/v1/ppcp/spreedly/orders/{id}/cancel`. While
-the transaction is `pending` the backend confirms it `Cancelled`. Otherwise it changes nothing.
+the transaction is `pending` the backend confirms it `Cancelled`. Otherwise it changes nothing. The
+route works the same for web popup orders, from PayPal's `onCancel`.
 
 ### Vault without purchase
 
@@ -1262,12 +1263,26 @@ same routes as on the web: [Charging a saved wallet](#charging-a-saved-wallet).
 The backend forwards an app's `return_url` / `cancel_url` only when it is on the
 `PPCP_APP_RETURN_URLS` allowlist (comma-separated) or an https page on this app; anything else is a
 `400`. An https entry matches the exact host and path and lets the query vary. A custom-scheme entry
-matches on prefix. For the demo apps:
+matches on prefix. Bad entries are logged at startup and skipped.
 
-| App | Universal Link / App Link | Custom scheme |
+An https link on this app's own host (`PUBLIC_APP_ORIGIN`) passes without an entry. Anything else
+needs one. For the demo apps:
+
+| App | What it sends | Entry needed |
 |---|---|---|
-| iOS demo | `https://<ios-universal-link-host>/paypal-ppcp-return`, `/paypal-ppcp-cancel`, `/objc/paypal-ppcp-return`, `/objc/paypal-ppcp-cancel` | `spreedlyapp://`, `spreedlycapp://` |
-| Android demo | `https://<android-app-link-host>/paypal/return`, `/paypal/cancel` | `com.spreedly.app.paypal://x-callback-url/paypal-sdk/` |
+| iOS Swift demo | `https://$(PAYPAL_UNIVERSAL_LINK_HOST)/paypal-ppcp-return`, `/paypal-ppcp-cancel` | None when the host is this app (it serves these pages and the AASA). Otherwise both URLs |
+| iOS Objective-C demo | `https://$(PAYPAL_UNIVERSAL_LINK_HOST)/objc/paypal-ppcp-return`, `/objc/paypal-ppcp-cancel` | Same as Swift |
+| Android demo | `https://<android-app-link-host>/paypal/return`, `/paypal/cancel`, or `com.spreedly.app.paypal://x-callback-url/paypal-sdk/` | The custom scheme, and the App Links unless their host is this app |
+
+The iOS demos never send a custom scheme: their build settings require https Universal Links on one
+host. For the deployed demo, with every https link on this app's host:
+
+```
+PPCP_APP_RETURN_URLS=com.spreedly.app.paypal://x-callback-url/paypal-sdk/
+```
+
+Add `https://<host>/<path>` entries for any link on another host. Without the right entries the order
+or vault setup gets a `400`.
 
 Venmo needs these URLs on the order: `VenmoClient` takes no URL config, so they are its only way back
 to the app. Prefer https App Links / Universal Links; PayPal's Android Venmo draft guide says there is

@@ -306,7 +306,8 @@ export const createSpreedlyPPCPOrder = async (
           currency_code,
           // Where Spreedly lands the buyer, with ?transaction_token= appended.
           redirect_url: redirect.url,
-          ...(sdkSession ? { callback_url: serverCallbackUrl() } : {}),
+          // Spreedly posts state changes here, for web popup orders as well as native ones.
+          callback_url: serverCallbackUrl(),
           // Without retain_on_success the payment method lands in storage_state 'used'.
           retain_on_success: true,
           ...(gatewaySpecificFields ? { gateway_specific_fields: gatewaySpecificFields } : {}),
@@ -483,8 +484,10 @@ const runCapture = async (
 };
 
 // POST /api/v1/ppcp/spreedly/orders/:orderId/cancel
-// The buyer backed out of the app's PayPal / Venmo sheet. Confirms Cancelled while a native SDK
-// order is still pending; otherwise answers with the state it is in and changes nothing.
+// The buyer backed out: the app's PayPal / Venmo sheet, or the web popup's onCancel. Confirms
+// Cancelled while the order is still pending, native or web; otherwise answers with the state it
+// is in and changes nothing. Call it only when PayPal reports a cancel: a web order the buyer has
+// approved stays pending until Spreedly's redirect leg finalizes it.
 export const cancelSpreedlyPPCPOrder = async (req: Request, res: Response): Promise<void> => {
   const orderId = req.params.orderId || '';
   if (!/^[a-zA-Z0-9]+$/.test(orderId)) {
@@ -499,7 +502,7 @@ export const cancelSpreedlyPPCPOrder = async (req: Request, res: Response): Prom
   try {
     let transaction = await readTransaction(entry.transactionToken);
     let cancelled = false;
-    if (entry.sdkSession && transaction?.state === 'pending') {
+    if (transaction?.state === 'pending') {
       transaction = await confirmAndReread(entry.transactionToken, { state: 'Cancelled' });
       cancelled = transaction?.state !== 'pending' && !transaction?.succeeded;
     }
@@ -597,6 +600,9 @@ export const getSpreedlyPPCPTransaction = async (
 // A vaulted wallet keeps payment_method_type 'paypal' and gains reference 'vault#<id>'. Charging
 // it uses the Spreedly payment method token, not the vault id — Spreedly resolves that itself.
 interface SpreedlyVaultedToken {
+  // The handle clients list, charge and delete by. Never reused, so a stale ref can't reach
+  // another wallet after the list changes. A number, so existing clients keep working.
+  ref: number;
   paymentMethodToken: string;
   createdAt: string;
   label?: string;
@@ -606,6 +612,15 @@ const vaultedTokensByVisitor = new OwnerStore<SpreedlyVaultedToken[]>({
   ttlMs: SESSION_LIFETIME_MS,
   maxEntries: 10_000,
 });
+
+let nextVaultedRef = 1;
+
+// The saved wallet behind a ref from the list, or undefined.
+const vaultedTokenByRef = (res: Response, ref: unknown): SpreedlyVaultedToken | undefined => {
+  const wanted = typeof ref === 'string' && /^\d{1,15}$/.test(ref) ? Number(ref) : ref;
+  if (!Number.isSafeInteger(wanted)) return undefined;
+  return vaultedTokensOf(res).find(t => t.ref === wanted);
+};
 
 const vaultedTokensOf = (res: Response): SpreedlyVaultedToken[] => {
   const visitorId = visitorIdOf(res);
@@ -625,6 +640,7 @@ const recordVaultedWallet = (
   const already = spreedlyVaultedTokens.find(t => t.paymentMethodToken === paymentMethod.token);
   if (already) return already;
   const saved: SpreedlyVaultedToken = {
+    ref: nextVaultedRef++,
     paymentMethodToken: paymentMethod.token,
     createdAt: new Date().toISOString(),
     ...(paymentMethod.email ? { label: paymentMethod.email } : {}),
@@ -909,8 +925,8 @@ export const getSpreedlyPPCPTransactionByToken = async (
 // saved methods list.
 export const listSpreedlyPPCPVaultTokens = async (_req: Request, res: Response): Promise<void> => {
   res.json({
-    tokens: vaultedTokensOf(res).map((t, index) => ({
-      ref: index,
+    tokens: vaultedTokensOf(res).map(t => ({
+      ref: t.ref,
       createdAt: t.createdAt,
       label: t.label || 'PayPal account',
       details: t.details || {},
@@ -923,12 +939,9 @@ export const listSpreedlyPPCPVaultTokens = async (_req: Request, res: Response):
 // and vaulted at PayPal — redact it in Spreedly if it should be unusable too.
 export const deleteSpreedlyPPCPVaultToken = (req: Request, res: Response): void => {
   const spreedlyVaultedTokens = vaultedTokensOf(res);
-  const index = Number(req.params.ref);
-  if (!Number.isInteger(index) || index < 0 || index >= spreedlyVaultedTokens.length) {
-    res.status(404).json({ error: 'No saved payment method for that ref' });
-    return;
-  }
-  const removed = spreedlyVaultedTokens.splice(index, 1)[0];
+  const target = vaultedTokenByRef(res, req.params.ref);
+  const index = target ? spreedlyVaultedTokens.indexOf(target) : -1;
+  const removed = index >= 0 ? spreedlyVaultedTokens.splice(index, 1)[0] : undefined;
   if (!removed) {
     res.status(404).json({ error: 'No saved payment method for that ref' });
     return;
@@ -948,7 +961,7 @@ export const chargeSpreedlyPPCPVaultToken = async (
   res: Response
 ): Promise<void> => {
   const { ref, amount = '10.00', currency_code = 'USD', initiator = 'MERCHANT' } = req.body || {};
-  const token = vaultedTokensOf(res)[Number(ref)];
+  const token = vaultedTokenByRef(res, ref);
   if (!token) {
     res.status(404).json({ error: 'No saved payment method for that ref' });
     return;
