@@ -596,10 +596,13 @@ onPaymentResult: async (result) => {
 
   const { transaction } = await fetch(`/api/orders/${result.orderId}`).then(r => r.json());
 
+  // SPREEDLY_CORE_URL must be the Core your backend created the transaction on (the same host as
+  // its SPREEDLY constant). Any other Core answers transaction_not_found. The sample app's
+  // backend returns it as spreedlyUrl from GET /api/v1/ppcp/config.
   // Navigate, do not fetch — the browser has to follow the 302 chain the same way a redirect
   // approval would. Nothing after this line runs.
   window.location.assign(
-    `https://core.spreedly.com/transaction/${transaction.token}/redirect` +
+    `${SPREEDLY_CORE_URL}/transaction/${transaction.token}/redirect` +
       `?token=${result.orderId}`
   );
 }

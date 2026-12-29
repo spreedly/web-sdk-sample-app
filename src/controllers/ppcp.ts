@@ -117,7 +117,9 @@ export const getPayPalAccessToken = async (): Promise<string> => {
 };
 
 // GET /api/v1/ppcp/config
-// The PayPal client ID for initialising the JS SDK v6 — `createInstance({ clientId })`.
+// The PayPal client ID for initialising the JS SDK v6 — `createInstance({ clientId })`, and the
+// Spreedly Core origin this backend creates transactions on (SPREEDLY_URL), so the page sends the
+// buyer to that Core's redirect leg and not to a hard-coded production host.
 export const getPPCPConfig = async (_req: Request, res: Response): Promise<void> => {
   if (!config.paypalPpcpClientId) {
     res.status(500).json({ error: 'PAYPAL_PPCP_CLIENT_ID_NEW is not configured' });
@@ -126,6 +128,7 @@ export const getPPCPConfig = async (_req: Request, res: Response): Promise<void>
   res.json({
     clientId: config.paypalPpcpClientId,
     environmentKey: config.spreedlyEnvironmentKey,
+    spreedlyUrl: new URL(config.spreedlyUrl).origin,
   });
 };
 

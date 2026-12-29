@@ -398,8 +398,15 @@ async function finalizeViaSpreedlyRedirect(result) {
       return false;
     }
 
+    // The Core the backend created the transaction on (SPREEDLY_URL): core-test on .dev, production
+    // on the live demo. Any other Core answers transaction_not_found.
+    const { spreedlyUrl } = await getPPCPConfig();
+    if (!spreedlyUrl) {
+      traceRedirectLeg('the backend did not say which Spreedly Core it uses');
+      return false;
+    }
     const url =
-      `https://core.spreedly.com/transaction/${encodeURIComponent(txnToken)}/redirect` +
+      `${spreedlyUrl}/transaction/${encodeURIComponent(txnToken)}/redirect` +
       `?token=${encodeURIComponent(result.orderId)}`;
     traceRedirectLeg(`navigating to ${url}`);
     window.location.assign(url);
@@ -472,7 +479,8 @@ async function mountVault() {
       countryCode: 'US',
       testBuyerCountry: 'US',
       paymentElements: { paypal: 'save-paypal-button' },
-      ...(await getPPCPConfig()),
+      // Only the SDK's own keys: the config response also carries spreedlyUrl, for this page.
+      ...(({ clientId, environmentKey }) => ({ clientId, environmentKey }))(await getPPCPConfig()),
       // Redirect, not the panel's presentationMode. Spreedly bakes its redirect_url into the
       // approval session, so PayPal finishes by navigating rather than handing the result back to
       // the opener. In a popup the wallet still vaults — inside the popup — but onPaymentResult

@@ -767,13 +767,13 @@ router.post('/ach-purchase', ...createsTransaction, createAchPurchase);
  * @swagger
  * /api/v1/ppcp/config:
  *   get:
- *     description: Public PayPal client ID for initialising the JS SDK v6 (createInstance({ clientId })). Static and browser-safe — a real merchant would inline it; this exists because the demo keeps it in .env.
+ *     description: Public PayPal client ID for initialising the JS SDK v6 (createInstance({ clientId })), and spreedlyUrl, the origin of the Spreedly Core this backend uses (SPREEDLY_URL). The web page sends the buyer to {spreedlyUrl}/transaction/{token}/redirect after a popup approval, so it must be the Core that holds the transaction. Static and browser-safe — a real merchant would inline them; this exists because the demo keeps them in .env.
  *     tags: [PPCP]
  *     produces:
  *       - application/json
  *     responses:
  *       200:
- *         description: "{ clientId }"
+ *         description: "{ clientId, environmentKey, spreedlyUrl }"
  *       500:
  *         description: Client ID not configured
  */
